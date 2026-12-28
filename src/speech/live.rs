@@ -94,6 +94,7 @@ impl Engine {
                 }
                 samples += part.len();
                 let before = words.text.len();
+                words.observe_audio(part, samples);
                 words.update(session.push(part), samples);
                 if words.text.len() > before && !canceled() {
                     progress(&words.text);
@@ -123,13 +124,23 @@ struct StableText {
     published: Vec<Word>,
     previous: Vec<Word>,
     changed: usize,
+    last_sound: usize,
 }
 
 impl StableText {
+    fn observe_audio(&mut self, part: &[f32], samples: usize) {
+        // A long word or a slow re-decode can leave the partial unchanged even
+        // while speech continues. Only allow the pause shortcut in quiet audio.
+        if part.iter().map(|x| x * x).sum::<f32>() > part.len() as f32 * 0.00001 {
+            self.last_sound = samples;
+        }
+    }
+
     fn update(&mut self, events: Vec<Event>, samples: usize) {
         for event in events {
             match event {
                 Event::Commit(words) => {
+                    self.complete_prefix(&words, false);
                     let at = boundary(&self.published, &words);
                     append_words(&mut self.text, &words[at..]);
                     // A late commit can cover just the first of several
@@ -146,6 +157,11 @@ impl StableText {
                     // Ignore the speculative streaming tail. Require agreement
                     // across full-context passes and keep the last word open.
                     if open == self.previous {
+                        continue;
+                    }
+                    if !self.complete_prefix(&open, true) {
+                        self.previous = open;
+                        self.changed = samples;
                         continue;
                     }
                     let at = boundary(&self.published, &open);
@@ -165,11 +181,56 @@ impl StableText {
         }
         // TinyASR suppresses duplicate events. During a pause even a single
         // word should reach the field without waiting for key release.
-        if !self.previous.is_empty() && samples.saturating_sub(self.changed) >= RATE {
+        if !self.previous.is_empty()
+            && samples.saturating_sub(self.changed) >= RATE
+            && samples.saturating_sub(self.last_sound) >= STEP * 5
+        {
             let words = std::mem::take(&mut self.previous);
+            self.complete_prefix(&words, false);
             let at = boundary(&self.published, &words);
             self.publish(&words[at..]);
         }
+    }
+
+    // The last published token can be the beginning of a longer word in a
+    // later pass. Extend only the same stretch of audio, never the next word.
+    // An unconfirmed extension must wait before we type anything after it.
+    fn complete_prefix(&mut self, words: &[Word], partial: bool) -> bool {
+        let Some(last) = self.published.last_mut() else {
+            return true;
+        };
+        let Some((i, word)) = words
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| w.start < last.end && w.end > last.start)
+            .min_by(|(_, a), (_, b)| {
+                (a.start - last.start)
+                    .abs()
+                    .total_cmp(&(b.start - last.start).abs())
+            })
+        else {
+            return true;
+        };
+        let Some(rest) = word.text.strip_prefix(&last.text) else {
+            return true;
+        };
+        if (word.start - last.start).abs() > 0.24
+            || !last.text.ends_with(char::is_alphanumeric)
+            || !rest.contains(char::is_alphanumeric)
+        {
+            return true;
+        }
+        if partial
+            && (i + 1 == words.len()
+                || !self.previous.iter().any(|p| {
+                    (p.start - word.start).abs() <= 0.24 && same_word(&p.text, &word.text)
+                }))
+        {
+            return false;
+        }
+        self.text.push_str(rest);
+        last.clone_from(word);
+        true
     }
 
     fn publish(&mut self, words: &[Word]) {
@@ -186,7 +247,11 @@ fn boundary(published: &[Word], words: &[Word]) -> usize {
     let Some(last) = published.last() else {
         return 0;
     };
-    if published.iter().zip(words).all(|(a, b)| a.text == b.text) {
+    if published
+        .iter()
+        .zip(words)
+        .all(|(a, b)| same_word(&a.text, &b.text))
+    {
         return published.len().min(words.len());
     }
     let mut at = words.partition_point(|w| (w.start + w.end) * 0.5 <= last.end);
@@ -290,6 +355,60 @@ mod tests {
         assert_eq!(out.text, "Гаразд.");
         out.update(vec![Event::Commit(words("Гаразд.", 0.32))], 3 * RATE);
         assert_eq!(out.text, "Гаразд.");
+    }
+    #[test]
+    fn growing_word_is_completed_once_without_retyping_its_prefix() {
+        let mut out = StableText::default();
+        out.publish(&words("Це рай", 0.));
+        out.update(vec![partial("Це райдуга над", 0.04)], STEP);
+        assert_eq!(out.text, "Це рай");
+        out.update(vec![partial("Це райдуга, над містом", 0.)], 4 * STEP);
+        assert_eq!(out.text, "Це райдуга, над");
+        out.update(
+            vec![Event::Commit(words("Це райдуга, над містом.", 0.))],
+            RATE,
+        );
+        assert_eq!(out.text, "Це райдуга, над містом.");
+        out.publish(&words("День", 2.));
+        out.update(vec![Event::Commit(words("Деньок.", 2.))], 3 * RATE);
+        assert_eq!(out.text, "Це райдуга, над містом. Деньок.");
+    }
+
+    #[test]
+    fn a_later_word_with_the_same_prefix_is_still_separate() {
+        let mut out = StableText::default();
+        out.publish(&words("I", 0.));
+        out.update(vec![Event::Commit(words("I imagine", 0.))], RATE);
+        assert_eq!(out.text, "I imagine");
+        out.publish(&words("я", 2.));
+        out.update(vec![Event::Commit(words("я яблуко.", 2.))], 3 * RATE);
+        assert_eq!(out.text, "I imagine я яблуко.");
+    }
+
+    #[test]
+    fn continuing_speech_is_not_a_pause_during_a_slow_update() {
+        let mut out = StableText::default();
+        out.update(vec![partial("Метеор.", 0.)], RATE);
+        out.observe_audio(&[0.1; STEP], 2 * RATE);
+        out.update(vec![], 2 * RATE);
+        assert!(out.text.is_empty());
+        out.update(
+            vec![Event::Commit(words("Метеорологічне явище.", 0.))],
+            3 * RATE,
+        );
+        assert_eq!(out.text, "Метеорологічне явище.");
+    }
+
+    #[test]
+    fn a_lengthened_word_with_new_punctuation_is_not_repeated() {
+        let mut out = StableText::default();
+        out.publish(&words("Оптичне та метеорологічне.", 0.));
+        let mut corrected = words("Оптичне та метеорологічне явище.", 0.);
+        corrected[2].end += 0.94;
+        corrected[3].start += 0.94;
+        corrected[3].end += 0.94;
+        out.update(vec![Event::Commit(corrected)], 3 * RATE);
+        assert_eq!(out.text, "Оптичне та метеорологічне. явище.");
     }
     #[test]
     fn cancellation_does_not_read_audio_or_load_models() {
