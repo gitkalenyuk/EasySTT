@@ -8,9 +8,9 @@ mkdir -p dist target/checks
 if [[ $job == Linux-x86_64 ]]; then
   sudo apt-get -qq update
   sudo apt-get install -y --no-install-recommends libasound2-dev libgtk-3-dev libayatana-appindicator3-dev \
-    libgtk-layer-shell-dev libxdo-dev libsecret-1-dev libcurl4-openssl-dev libatspi2.0-dev \
+    libgtk-layer-shell-dev libxtst-dev libsecret-1-dev libcurl4-openssl-dev libatspi2.0-dev \
     fonts-liberation2 pkg-config xvfb xauth dbus-x11 ffmpeg desktop-file-utils \
-    libasound2-plugins pulseaudio pulseaudio-utils xdotool xclip at-spi2-core
+    libasound2-plugins pulseaudio pulseaudio-utils xdotool xclip at-spi2-core x11-xserver-utils
 elif [[ $job == macOS-universal ]]; then
   case "$(uname -m)" in
     arm64) rustup target add x86_64-apple-darwin ;;
@@ -56,7 +56,7 @@ cargo test --locked --release --lib --bin EasySTT -- --ignored
 case "$job" in
   Linux-x86_64)
     ci_failed=0
-    for channel in fallback accessible; do
+    for channel in fallback accessible fallback; do
       dbus-run-session -- xvfb-run -a -s '-screen 0 1600x1000x24' timeout 65 bash tools/ci-x11.sh "$channel" || ci_failed=1
     done
     test "$ci_failed" = 0

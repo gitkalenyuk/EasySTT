@@ -34,7 +34,7 @@ Platform integration
 --------------------
 Linux dynamically links system libraries provided by the distribution,
 including GTK 3, GLib, Ayatana AppIndicator, AT-SPI, GTK Layer Shell, X11,
-libxdo, libcurl, ALSA and libsecret. macOS uses the system frameworks and
+libXtst, libcurl, ALSA and libsecret. macOS uses the system frameworks and
 libcurl. No SDK, system font or binary copy of these libraries ships with
 EasySTT. See the system package notices for the respective terms.
 The objc2 project license notes (vendor/objc2-LICENSE.md) are common to

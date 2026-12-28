@@ -43,6 +43,7 @@ id=$(xdotool search --name '^EasySTT fixture field$' | head -1)
 xdotool windowfocus --sync "$id"
 sleep .5
 test "$(xdotool getwindowfocus)" = "$id"
+xmodmap -pke >before.keys
 xdotool keydown ctrl keydown shift keydown space
 sleep 1
 pactl list source-outputs short | tee inputs.txt
@@ -55,12 +56,16 @@ for i in {1..140}; do
     if [[ -s fixture-typed.txt ]] && [[ $(wc -m <fixture-typed.txt) == "$expected" ]]; then break; fi
     sleep .1
 done
+sleep .4
 cat desktop.log
 if [[ $1 == accessible ]]; then grep -q 'AT-SPI insertion: 1' desktop.log; else grep -q 'Using X11 fallback' desktop.log; fi
 test "$(xdotool getwindowfocus)" = "$id"
 test "$(xclip -o -selection clipboard)" = "easystt-original-clipboard-42"
+xmodmap -pke >after.keys
+cmp before.keys after.keys
 test ! -f "$XDG_DATA_HOME/easystt/history.dat"
 grep -q 'Веселка' fixture-typed.txt
 test "$(wc -m < fixture-typed.txt)" = "$expected"
+test "$(sha256sum fixture-typed.txt | cut -d ' ' -f1)" = "$(sed -n 's/^Fixture digest: //p' desktop.log)"
 test "$(wc -m < fixture-typed.txt)" -gt 85
-echo "Xvfb dictation passed. Global hold shortcut, PulseAudio monitor, TinyASR, Unicode insertion, unchanged focus and clipboard."
+echo "Xvfb dictation passed. Byte-exact Unicode insertion, unchanged focus, keyboard mapping and clipboard."

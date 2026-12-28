@@ -2,7 +2,6 @@
 // global shortcuts portal. No clipboard paste, window switching or key logging.
 #include "linux-private.h"
 #include <X11/XKBlib.h>
-#include <xdo.h>
 #include <atspi/atspi.h>
 #include <string.h>
 
@@ -10,7 +9,6 @@ static int shortcut_key,shortcut_mods,cancel_registered,pressed,local_state;
 static Display *display;
 static Window root_window;
 static KeyCode main_code,esc_code;
-static xdo_t *typer;
 static const unsigned int locks[4]={0,LockMask,Mod2Mask,LockMask|Mod2Mask};
 static GDBusConnection *bus;
 static gchar *session;
@@ -286,32 +284,24 @@ static int insert_accessible(uint64_t dest,const char* text){
     g_object_unref(obj);
     return result;
 }
+int valid_text_field(uint64_t dest){
+    return dest && !focus_suspended && et_destination()==dest && !et_mods();
+}
 int et_type(uint64_t dest,const char* text){
-    if(g_getenv("EASYSTT_UI_TEST"))g_printerr("Expected characters: %ld\n",g_utf8_strlen(text,-1));
-    if(!dest||focus_suspended||et_destination()!=dest||et_mods())return 0;
+    if(g_getenv("EASYSTT_UI_TEST") && g_getenv("GITHUB_ACTIONS")){
+        char *digest=g_compute_checksum_for_string(G_CHECKSUM_SHA256,text,-1);
+        g_printerr("Expected characters: %ld\nFixture digest: %s\n",g_utf8_strlen(text,-1),digest);
+        g_free(digest);
+    }
+    if(!valid_text_field(dest))return 0;
     int inserted=insert_accessible(dest,text);
     if(inserted){
         if(g_getenv("EASYSTT_UI_TEST"))g_printerr("AT-SPI insertion: %d\n",inserted);
         return inserted>0;
     }
-    if(!x11||!typer)return 0;
-    // Do not change the active application. Deliver Unicode to the current
-    // window in short batches and revalidate the destination between them.
+    if(!x11)return 0;
     if(g_getenv("EASYSTT_UI_TEST"))g_printerr("Using X11 fallback\n");
-    const char* at=text;
-    while(*at){
-        const char* end=at;
-        for(int i=0;i<4&&*end;i++)end=g_utf8_next_char(end);
-        if(focus_suspended||et_destination()!=dest||et_mods())return 0;
-        gchar *part=g_strndup(at,end-at);
-        // X11 clients must resolve a temporary Unicode key before libxdo
-        // recycles its keycode. Account for the library's per-edge delays.
-        int error=xdo_enter_text_window(typer,CURRENTWINDOW,part,48000);
-        g_free(part);
-        if(error)return 0;
-        at=end;
-    }
-    return 1;
+    return x11_insert_text(display,dest,text);
 }
 void shortcut_init(void){
     if(x11){
@@ -320,7 +310,6 @@ void shortcut_init(void){
         esc_code=XKeysymToKeycode(display,XK_Escape);
         Bool supported=False;XkbSetDetectableAutoRepeat(display,True,&supported);
         gdk_window_add_filter(NULL,shortcut_filter,NULL);
-        typer=xdo_new(NULL);
     }else{
         bus=g_bus_get_sync(G_BUS_TYPE_SESSION,NULL,NULL);
         if(bus)portal_watch=g_dbus_connection_signal_subscribe(bus,SERVICE,API,NULL,PATH,NULL,G_DBUS_SIGNAL_FLAGS_NONE,shortcut_event,NULL,NULL);
@@ -334,7 +323,6 @@ void shortcut_init(void){
 void shortcut_close(void){
     if(x11){
         gdk_window_remove_filter(NULL,shortcut_filter,NULL);
-        if(typer)xdo_free(typer);
     }else{
         portal_close();
         if(bus){g_dbus_connection_signal_unsubscribe(bus,portal_watch);g_object_unref(bus);}

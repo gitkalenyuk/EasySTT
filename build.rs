@@ -15,6 +15,7 @@ fn main() {
                     "--libs",
                     "gtk+-3.0",
                     "x11",
+                    "xtst",
                     "libsecret-1",
                     "libcurl",
                     "ayatana-appindicator3-0.1",
@@ -40,8 +41,8 @@ fn main() {
             build
                 .file("native/linux.c")
                 .file("native/shortcuts.c")
+                .file("native/text-x11.c")
                 .flag("-Wno-deprecated-declarations");
-            println!("cargo:rustc-link-lib=xdo");
             build.compile("easy_host");
         } else {
             build.compile("easy_http");

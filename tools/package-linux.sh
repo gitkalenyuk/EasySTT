@@ -22,7 +22,7 @@ Priority: optional
 Architecture: amd64
 Maintainer: EasySTT contributors <202766908+gitkalenyuk@users.noreply.github.com>
 Homepage: https://gitkalenyuk.github.io/EasySTT/
-Depends: libc6 (>= 2.35), libgcc-s1, libgtk-3-0, libglib2.0-0, libx11-6, libcairo2, libgdk-pixbuf-2.0-0, libasound2, libsecret-1-0, libcurl4, libayatana-appindicator3-1, libatspi2.0-0, libxdo3, libgtk-layer-shell0, fonts-liberation2, ca-certificates
+Depends: libc6 (>= 2.35), libgcc-s1, libgtk-3-0, libglib2.0-0, libx11-6, libcairo2, libgdk-pixbuf-2.0-0, libasound2, libsecret-1-0, libcurl4, libayatana-appindicator3-1, libatspi2.0-0, libxtst6, libgtk-layer-shell0, fonts-liberation2, ca-certificates
 Recommends: xdg-desktop-portal, libasound2-plugins
 Description: Offline voice typing with TinyASR
  A native desktop app for dictation, configurable hotkeys and text insertion.
