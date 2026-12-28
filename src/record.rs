@@ -106,6 +106,7 @@ where
 /// windowed-sinc filter continuous even at 44.1 kHz or unusual device rates.
 struct Chunks {
     rate: usize,
+    stride: usize,
     margin: usize,
     left: usize,
     input: Vec<f32>,
@@ -123,6 +124,8 @@ impl Chunks {
         let margin = rate.div_ceil(100).div_ceil(exact) * exact;
         Self {
             rate,
+            // About 80 ms, aligned to both sample rates to avoid clock drift.
+            stride: (rate * 2).div_ceil(25).div_ceil(exact) * exact,
             margin,
             left: 0,
             input: Vec::new(),
@@ -135,12 +138,13 @@ impl Chunks {
             return;
         }
         self.input.append(block);
-        while self.input.len() >= self.left + self.rate + self.margin {
-            let count = self.left + self.rate + self.margin;
+        while self.input.len() >= self.left + self.stride + self.margin {
+            let count = self.left + self.stride + self.margin;
             let wave = tinyasr::lid::resample(&self.input[..count], self.rate as u32, 16000);
             let skip = self.left * 16000 / self.rate;
-            self.output.extend_from_slice(&wave[skip..skip + 16000]);
-            self.input.drain(..self.left + self.rate - self.margin);
+            let n = self.stride * 16000 / self.rate;
+            self.output.extend_from_slice(&wave[skip..skip + n]);
+            self.input.drain(..self.left + self.stride - self.margin);
             self.left = self.margin;
         }
     }
@@ -153,12 +157,27 @@ impl Chunks {
     }
 }
 pub fn capture(selected: Option<&str>, control: &Arc<Control>) -> Result<Vec<f32>, String> {
+    let mut audio = Vec::new();
+    capture_into(selected, control, |mut block| audio.append(&mut block))?;
+    if control.is_canceled() {
+        audio.clear();
+    }
+    Ok(audio)
+}
+
+/// Deliver nonoverlapping 16 kHz blocks from the capture worker, never from
+/// CPAL's real-time callback. A final short block includes the filter tail.
+pub fn capture_into(
+    selected: Option<&str>,
+    control: &Arc<Control>,
+    mut send: impl FnMut(Vec<f32>),
+) -> Result<(), String> {
     #[cfg(unix)]
     if !crate::portable::microphone_access() {
         return Err("Microphone access".into());
     }
     if control.stop.load(Ordering::Acquire) {
-        return Ok(vec![]);
+        return Ok(());
     }
     let host = cpal::default_host();
     let dev = match selected {
@@ -170,7 +189,7 @@ pub fn capture(selected: Option<&str>, control: &Arc<Control>) -> Result<Vec<f32
     }
     .ok_or_else(|| "Audio input".to_string())?;
     if control.stop.load(Ordering::Acquire) {
-        return Ok(vec![]);
+        return Ok(());
     }
     let default = dev.default_input_config().map_err(|e| e.to_string())?;
     let cfg = default.config();
@@ -191,13 +210,15 @@ pub fn capture(selected: Option<&str>, control: &Arc<Control>) -> Result<Vec<f32
     }
     let stream = open!(F32:f32,I16:i16,U16:u16,I24:cpal::I24,I32:i32,U32:u32,F64:f64,I8:i8,U8:u8,I64:i64,U64:u64)?;
     if control.stop.load(Ordering::Acquire) {
-        return Ok(vec![]);
+        return Ok(());
     }
     stream.play().map_err(|e| e.to_string())?;
     control.live.store(true, Ordering::Release);
     let start = Instant::now();
     let mut last_input = start;
+    let mut remaining = MAX_SECONDS * 16000;
     while !control.stop.load(Ordering::Acquire)
+        && remaining > 0
         && !control.broken.load(Ordering::Acquire)
         && start.elapsed().as_secs() < MAX_SECONDS as u64
     {
@@ -210,6 +231,12 @@ pub fn capture(selected: Option<&str>, control: &Arc<Control>) -> Result<Vec<f32
         if !block.is_empty() {
             last_input = Instant::now();
             resampler.push(&mut block);
+            if resampler.output.len() >= 1280 {
+                let mut ready = std::mem::take(&mut resampler.output);
+                ready.truncate(remaining);
+                remaining -= ready.len();
+                send(ready);
+            }
         } else if last_input.elapsed() > Duration::from_secs(5) {
             control.broken.store(true, Ordering::Release);
             break;
@@ -223,11 +250,16 @@ pub fn capture(selected: Option<&str>, control: &Arc<Control>) -> Result<Vec<f32
         return Err("WASAPI".into());
     }
     if control.is_canceled() {
-        return Ok(vec![]);
+        return Ok(());
     }
     let mut samples = std::mem::take(&mut *buffer.lock().map_err(|_| "WASAPI")?);
     resampler.push(&mut samples);
-    Ok(resampler.finish())
+    let mut tail = resampler.finish();
+    tail.truncate(remaining);
+    if !tail.is_empty() {
+        send(tail);
+    }
+    Ok(())
 }
 #[cfg(test)]
 mod tests {

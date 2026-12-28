@@ -2,6 +2,7 @@
 use crate::catalog::{LID, PARA, VAD, find};
 use std::path::PathBuf;
 use tinyasr::{Files, Models, Transcription, lid};
+mod live;
 #[derive(Clone, Debug)]
 pub struct Request {
     /// An empty list means manual language selection.

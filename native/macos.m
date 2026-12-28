@@ -376,13 +376,14 @@ uint64_t et_destination(void){@autoreleasepool{
     else{discard_target();field=obj;owner_pid=pid;generation++;}
     return generation;
 }}
-int et_type(uint64_t destination,const char *text){@autoreleasepool{
-    if(!destination||et_mods()||et_destination()!=destination)return 0;
+int et_type(uint64_t destination,const char *text,int allowed){@autoreleasepool{
+    if(!destination||et_destination()!=destination)return 0;
+    if(et_mods()&~allowed)return -1;
     NSString *s=string(text);
     if(s.length==0)return 0;
     Boolean writable=false;
     if(AXUIElementIsAttributeSettable(field,kAXSelectedTextAttribute,&writable)==kAXErrorSuccess&&writable){
-        if(et_destination()!=destination||et_mods())return 0;
+        if(et_destination()!=destination||(et_mods()&~allowed))return 0;
         AXError error=AXUIElementSetAttributeValue(field,kAXSelectedTextAttribute,(__bridge CFStringRef)s);
         if(error==kAXErrorSuccess)return 1;
         if(error==kAXErrorCannotComplete)return 0;
@@ -391,7 +392,7 @@ int et_type(uint64_t destination,const char *text){@autoreleasepool{
     if(!source)return 0;
     BOOL sent=YES;
     for(NSUInteger i=0;i<s.length;){
-        if(et_destination()!=destination||et_mods()){sent=NO;break;}
+        if(et_destination()!=destination||(et_mods()&~allowed)){sent=NO;break;}
         NSUInteger len=MIN((NSUInteger)16,s.length-i);
         if(i+len<s.length && CFStringIsSurrogateHighCharacter([s characterAtIndex:i+len-1]))len--;
         UniChar buffer[16];

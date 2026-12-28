@@ -15,7 +15,7 @@ use std::{
 unsafe extern "C" {
     fn et_foreground() -> usize;
     fn et_destination() -> u64;
-    fn et_type(destination: u64, text: *const c_char) -> c_int;
+    fn et_type(destination: u64, text: *const c_char, allowed: c_int) -> c_int;
     fn et_copy(text: *const c_char) -> c_int;
     fn et_key(key: c_int) -> c_int;
     fn et_mods() -> c_int;
@@ -97,7 +97,18 @@ impl Destination {
             .chars()
             .filter(|&ch| !ch.is_control() || ch == '\n')
             .collect();
-        !clean.is_empty() && unsafe { et_type(self.0, cstr(&clean).as_ptr()) != 0 }
+        !clean.is_empty() && unsafe { et_type(self.0, cstr(&clean).as_ptr(), 0) == 1 }
+    }
+    pub fn type_live(self, text: &str, allowed: u32) -> crate::Insertion {
+        use crate::Insertion;
+        if text.is_empty() || text.chars().any(char::is_control) || Some(self) != Self::now() {
+            return Insertion::Failed;
+        }
+        match unsafe { et_type(self.0, cstr(text).as_ptr(), allowed as c_int) } {
+            1 => Insertion::Sent,
+            -1 => Insertion::Deferred,
+            _ => Insertion::Failed,
+        }
     }
 }
 pub fn copy(_: *mut c_void, text: &str) -> bool {

@@ -251,7 +251,10 @@ uint64_t et_destination(void){
     if(!id||id==et_identifier())return 0;
     return x11?((focus_epoch<<32)|(uint32_t)id):focus_epoch;
 }
-static int insert_accessible(uint64_t dest,const char* text){
+static int own_shortcut(int allowed){
+    return x11 && pressed && allowed && allowed==shortcut_mods && et_held(allowed,shortcut_key);
+}
+static int insert_accessible(uint64_t dest,const char* text,int allowed){
     if(!focused)return 0;
     AtspiAccessible *obj=g_object_ref(focused);
     AtspiRole role=atspi_accessible_get_role(obj,NULL);
@@ -259,7 +262,12 @@ static int insert_accessible(uint64_t dest,const char* text){
         g_object_unref(obj);return -1;
     }
     AtspiStateSet *states=atspi_accessible_get_state_set(obj);
-    int ok=states&&atspi_state_set_contains(states,ATSPI_STATE_FOCUSED)&&atspi_state_set_contains(states,ATSPI_STATE_EDITABLE);
+    // The passive X11 grab can suspend the focused state of the original
+    // accessible. Only use it during our own held shortcut, with the same
+    // X input window, focus epoch and editable object throughout the call.
+    int ok=states&&atspi_state_set_contains(states,ATSPI_STATE_EDITABLE)
+        &&(atspi_state_set_contains(states,ATSPI_STATE_FOCUSED)
+            || (focus_suspended && own_shortcut(allowed)));
     if(states)g_object_unref(states);
     int result=0;
     if(ok){
@@ -267,7 +275,8 @@ static int insert_accessible(uint64_t dest,const char* text){
         AtspiText *at=atspi_accessible_get_text_iface(obj);
         if(ed&&at && atspi_text_get_n_selections(at,NULL)==0){
             int offset=atspi_text_get_caret_offset(at,NULL);
-            if(offset>=0&&dest==et_destination()&&!et_mods()){
+            if(offset>=0&&obj==focused&&dest==et_destination()&&!(et_mods()&~allowed)
+                &&(!focus_suspended || own_shortcut(allowed))){
                 GError *err=NULL;
                 // AT-SPI takes a byte length but caret positions are in characters.
                 gboolean inserted=atspi_editable_text_insert_text(ed,offset,text,(int)strlen(text),&err);
@@ -287,19 +296,19 @@ static int insert_accessible(uint64_t dest,const char* text){
 int valid_text_field(uint64_t dest){
     return dest && !focus_suspended && et_destination()==dest && !et_mods();
 }
-int et_type(uint64_t dest,const char* text){
-    if(g_getenv("EASYSTT_UI_TEST") && g_getenv("GITHUB_ACTIONS")){
-        char *digest=g_compute_checksum_for_string(G_CHECKSUM_SHA256,text,-1);
-        g_printerr("Expected characters: %ld\nFixture digest: %s\n",g_utf8_strlen(text,-1),digest);
-        g_free(digest);
-    }
-    if(!valid_text_field(dest))return 0;
-    int inserted=insert_accessible(dest,text);
+int et_type(uint64_t dest,const char* text,int allowed){
+    if(!dest||et_destination()!=dest)return 0;
+    if((et_mods()&~allowed)||(focus_suspended&&!own_shortcut(allowed)))return -1;
+    int inserted=insert_accessible(dest,text,allowed);
     if(inserted){
         if(g_getenv("EASYSTT_UI_TEST"))g_printerr("AT-SPI insertion: %d\n",inserted);
         return inserted>0;
     }
     if(!x11)return 0;
+    // XTest would send shortcuts to the wrong receiver during a passive
+    // grab. Buffer until release if this field has no AT-SPI support.
+    if(allowed||pressed||et_mods()||focus_suspended)return -1;
+    if(!valid_text_field(dest))return 0;
     if(g_getenv("EASYSTT_UI_TEST"))g_printerr("Using X11 fallback\n");
     return x11_insert_text(display,dest,text);
 }

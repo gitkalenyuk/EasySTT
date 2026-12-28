@@ -40,7 +40,8 @@ int et_mods(void);
 int et_held(int mods,int key);
 uintptr_t et_foreground(void);
 uint64_t et_destination(void);
-int et_type(uint64_t destination, const char* text);
+// 1 sent, 0 failed (never retry), -1 wait for shortcut release.
+int et_type(uint64_t destination, const char* text, int allowed_modifiers);
 int et_copy(const char* text);
 void et_open(const char* target);
 int et_startup(int change);

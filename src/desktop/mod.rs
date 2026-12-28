@@ -2,7 +2,7 @@
 #[cfg_attr(test, path = "headless.rs")]
 mod window;
 use easystt::{
-    catalog, download,
+    Insertion, catalog, download,
     motion::*,
     prefs::*,
     record::Control,
@@ -61,6 +61,7 @@ type HWND = *mut std::ffi::c_void;
 enum Signal {
     Progress(u64, u64, String),
     Download(Result<bool, String>),
+    Live(String),
     Heard(Result<Transcript, Problem>),
 }
 enum Problem {
@@ -73,8 +74,15 @@ struct Session {
     monitor: HWND,
     internal: bool,
     held: bool,
+    live: Option<LiveInput>,
     started: Instant,
     pending: Option<(Transcript, Instant)>,
+}
+#[derive(Default)]
+struct LiveInput {
+    text: String,
+    typed: usize,
+    waiting_for_release: bool,
 }
 struct App {
     windows: Windows,
@@ -393,6 +401,7 @@ impl App {
                     self.dirty = true
                 }
                 Signal::Download(result) => self.downloaded(result),
+                Signal::Live(text) => self.live_text(text),
                 Signal::Heard(result) => self.heard(result),
             }
         }

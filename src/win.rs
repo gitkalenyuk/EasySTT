@@ -1,7 +1,10 @@
 //! OS services used by the desktop shell. The tray uses a registered chord, never a keyboard hook.
 // HWND is an opaque window ID that USER32 validates, not a dereferenceable memory address.
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
-use crate::prefs::{Shortcut, atomic_write};
+use crate::{
+    Insertion,
+    prefs::{Shortcut, atomic_write},
+};
 use serde::{Deserialize, Serialize};
 use std::{
     mem::size_of,
@@ -12,7 +15,12 @@ use windows_sys::Win32::{
     Foundation::*,
     Security::Cryptography::*,
     System::{DataExchange::*, Memory::*, Registry::*, SystemInformation::GetLocalTime},
-    UI::{Input::KeyboardAndMouse::*, Shell::ShellExecuteW, WindowsAndMessaging::*},
+    UI::{
+        Controls::{EM_GETPASSWORDCHAR, EM_REPLACESEL},
+        Input::KeyboardAndMouse::*,
+        Shell::ShellExecuteW,
+        WindowsAndMessaging::*,
+    },
 };
 
 pub fn wide(s: &str) -> Vec<u16> {
@@ -69,6 +77,7 @@ pub struct Destination {
     pub window: HWND,
     focus: HWND,
     thread: u32,
+    edit: bool,
 }
 impl Destination {
     pub fn now() -> Option<Self> {
@@ -93,15 +102,15 @@ impl Destination {
             let mut buf = [0u16; 96];
             let n = GetClassNameW(focus, buf.as_mut_ptr(), buf.len() as i32);
             let name = String::from_utf16_lossy(&buf[..n.max(0) as usize]).to_ascii_lowercase();
-            if (name == "edit" || name.starts_with("richedit"))
-                && GetWindowLongW(focus, GWL_STYLE) & ES_PASSWORD != 0
-            {
+            let edit = name == "edit" || name.starts_with("richedit");
+            if edit && GetWindowLongW(focus, GWL_STYLE) & (ES_PASSWORD | ES_READONLY) != 0 {
                 return None;
             }
             Some(Self {
                 window,
                 focus,
                 thread,
+                edit,
             })
         }
     }
@@ -119,6 +128,81 @@ impl Destination {
                 ) == events.len() as u32
             }
         })
+    }
+    // Send only printable text to the original focus. Never release or press
+    // the user's modifiers, synthesize Backspace, activate a window or paste.
+    pub fn type_live(self, text: &str, allowed: u32) -> Insertion {
+        if Self::now() != Some(self) || text.is_empty() || text.chars().any(char::is_control) {
+            return Insertion::Failed;
+        }
+        let mods = modifiers();
+        if mods & !allowed != 0 {
+            return Insertion::Deferred;
+        }
+        if mods == 0 && !self.edit {
+            return if self.type_text(text) {
+                Insertion::Sent
+            } else {
+                Insertion::Failed
+            };
+        }
+        if unsafe { IsWindowUnicode(self.focus) } == 0 {
+            return if mods != 0 {
+                Insertion::Deferred
+            } else if self.type_text(text) {
+                Insertion::Sent
+            } else {
+                Insertion::Failed
+            };
+        }
+        if self.edit {
+            // EM_REPLACESEL is synchronous, undoable and independent of Ctrl
+            // and Shift. Never read or replace the surrounding field value.
+            if self.message(EM_GETPASSWORDCHAR, 0, 0) != Some(0)
+                || Self::now() != Some(self)
+                || modifiers() & !allowed != 0
+            {
+                return Insertion::Failed;
+            }
+            let utf16 = wide(text);
+            return if self
+                .message(EM_REPLACESEL, 1, utf16.as_ptr() as LPARAM)
+                .is_some()
+            {
+                Insertion::Sent
+            } else {
+                Insertion::Failed
+            };
+        }
+        // Custom Unicode controls receive already translated characters.
+        // Avoid key events that might be interpreted as application commands.
+        for ch in text.chars() {
+            if Self::now() != Some(self) || modifiers() & !allowed != 0 {
+                return Insertion::Failed;
+            }
+            for &unit in ch.encode_utf16(&mut [0; 2]).iter() {
+                if self.message(WM_CHAR, unit as WPARAM, 1).is_none() {
+                    return Insertion::Failed;
+                }
+            }
+        }
+        Insertion::Sent
+    }
+
+    fn message(self, id: u32, w: WPARAM, l: LPARAM) -> Option<usize> {
+        let mut result = 0;
+        let sent = unsafe {
+            SendMessageTimeoutW(
+                self.focus,
+                id,
+                w,
+                l,
+                SMTO_BLOCK | SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT,
+                150,
+                &mut result,
+            )
+        };
+        (sent != 0).then_some(result)
     }
 }
 fn encode_batches(text: &str, mut send: impl FnMut(&[INPUT]) -> bool) -> bool {

@@ -102,6 +102,16 @@ pub mod win {
             TYPED.with_borrow_mut(|s| s.push_str(text));
             true
         }
+        pub fn type_live(self, text: &str, allowed: u32) -> Insertion {
+            if Some(self) != Self::now() {
+                return Insertion::Failed;
+            }
+            if modifiers() & !allowed != 0 {
+                return Insertion::Deferred;
+            }
+            TYPED.with_borrow_mut(|s| s.push_str(text));
+            Insertion::Sent
+        }
     }
     pub fn copy(_: HWND, text: &str) -> bool {
         CLIP.with_borrow_mut(|s| *s = text.to_owned());
@@ -139,15 +149,7 @@ pub mod record {
     pub fn devices() -> Vec<String> {
         vec![]
     }
-    pub fn capture(name: Option<&str>, ctl: &Arc<Control>) -> Result<Vec<f32>, String> {
-        ctl.live.store(true, Ordering::SeqCst);
-        let start = Instant::now();
-        while !ctl.stop.load(Ordering::Acquire) && start.elapsed() < Duration::from_secs(5) {
-            thread::sleep(Duration::from_millis(1))
-        }
-        if ctl.is_canceled() {
-            return Ok(vec![]);
-        }
+    fn fixture(name: Option<&str>) -> Result<Vec<f32>, String> {
         match name {
             Some("fixture-uk") => Ok(hound::WavReader::open("target/checks/uk.wav")
                 .unwrap()
@@ -157,6 +159,36 @@ pub mod record {
             Some("no-device") => Err("WASAPI".into()),
             _ => Ok(vec![0.; 16000]),
         }
+    }
+    fn wait_for_stop(ctl: &Control) {
+        let start = Instant::now();
+        while !ctl.stop.load(Ordering::Acquire) && start.elapsed() < Duration::from_secs(30) {
+            thread::sleep(Duration::from_millis(1))
+        }
+    }
+    pub fn capture(name: Option<&str>, ctl: &Arc<Control>) -> Result<Vec<f32>, String> {
+        ctl.live.store(true, Ordering::SeqCst);
+        wait_for_stop(ctl);
+        if ctl.is_canceled() {
+            return Ok(vec![]);
+        }
+        fixture(name)
+    }
+    pub fn capture_into(
+        name: Option<&str>,
+        ctl: &Arc<Control>,
+        mut send: impl FnMut(Vec<f32>),
+    ) -> Result<(), String> {
+        let audio = fixture(name)?;
+        ctl.live.store(true, Ordering::SeqCst);
+        for part in audio.chunks(1280) {
+            if ctl.stop.load(Ordering::Acquire) {
+                break;
+            }
+            send(part.to_vec());
+        }
+        wait_for_stop(ctl);
+        Ok(())
     }
 }
 fn test_app(name: &str) -> App {
@@ -257,6 +289,7 @@ fn session(a: &mut App) {
         target: win::Destination::now(),
         monitor: win::foreground(),
         held: false,
+        live: a.view.prefs.live_typing.then(LiveInput::default),
         internal: false,
         started: Instant::now(),
         pending: None,
@@ -267,6 +300,152 @@ fn phrase() -> Transcript {
         text: "Привіт, світе!".to_owned(),
         language: "uk".into(),
     }
+}
+#[test]
+fn live_setting_is_opt_in_persistent_and_inactive_for_copy_only() {
+    let mut a = test_app("live-settings");
+    a.windows.show();
+    a.view.prefs.setup = true;
+    a.navigate(Page::Recording);
+    assert!(!a.view.prefs.live_typing);
+    click(&mut a, Action::LiveTyping);
+    assert!(Prefs::read(&a.root).live_typing);
+    click(&mut a, Action::Target(Output::Copy));
+    a.paint();
+    assert!(
+        !a.windows
+            .hits
+            .iter()
+            .any(|h| h.action == Action::LiveTyping)
+    );
+    assert!(a.view.prefs.live_typing);
+    click(&mut a, Action::Target(Output::Both));
+    click(&mut a, Action::LiveTyping);
+    assert!(!Prefs::read(&a.root).live_typing);
+}
+#[test]
+fn hold_streams_once_and_only_finishes_after_modifier_release() {
+    let mut a = test_app("held-live");
+    a.view.prefs.live_typing = true;
+    a.view.prefs.history = true;
+    a.view.prefs.output = Output::Both;
+    session(&mut a);
+    a.session.as_mut().unwrap().held = true;
+    win::MODS.set(6);
+    win::TYPED.with_borrow_mut(|text| text.push_str("До. "));
+    a.live_text("Привіт".into());
+    a.record_tick();
+    assert_eq!(win::TYPED.with_borrow(Clone::clone), "До. Привіт");
+    a.live_text("Привіт,".into());
+    a.record_tick();
+    a.live_text("Привіт,".into());
+    a.record_tick();
+    assert_eq!(win::TYPED.with_borrow(Clone::clone), "До. Привіт,");
+    assert_eq!(win::MODS.get(), 6);
+    assert_eq!(win::CLIP.with_borrow(Clone::clone), "original clipboard");
+    assert!(a.view.entries.is_empty());
+    a.stop();
+    a.heard(Ok(phrase()));
+    assert!(a.session.is_some());
+    win::MODS.set(0);
+    a.record_tick();
+    assert_eq!(win::TYPED.with_borrow(Clone::clone), "До. Привіт, світе!");
+    assert_eq!(win::CLIP.with_borrow(Clone::clone), phrase().text);
+    assert_eq!(a.view.entries.len(), 1);
+    assert_eq!(a.view.entries[0].text, phrase().text);
+}
+#[test]
+fn toggle_waits_for_unrelated_modifiers_and_disarms_on_focus_change() {
+    let mut a = test_app("toggle-live");
+    a.view.prefs.live_typing = true;
+    a.view.prefs.mode = Mode::Toggle;
+    session(&mut a);
+    win::MODS.set(2);
+    a.live_text("Привіт".into());
+    a.record_tick();
+    assert!(win::TYPED.with_borrow(|x| x.is_empty()));
+    win::MODS.set(0);
+    a.record_tick();
+    assert_eq!(win::TYPED.with_borrow(Clone::clone), "Привіт");
+    win::TARGET.set(2);
+    a.live_text("Привіт, світе".into());
+    a.record_tick();
+    win::TARGET.set(1);
+    a.record_tick();
+    a.heard(Ok(phrase()));
+    assert_eq!(win::TYPED.with_borrow(Clone::clone), "Привіт");
+    assert_eq!(a.view.test_text, phrase().text);
+    assert_eq!(win::CLIP.with_borrow(Clone::clone), "original clipboard");
+    assert_eq!(a.windows.shown, 0);
+}
+#[test]
+fn cancel_drops_queued_updates_and_never_undoes_or_saves_text() {
+    let mut a = test_app("cancel-live");
+    a.view.prefs.live_typing = true;
+    a.view.prefs.history = true;
+    a.view.prefs.output = Output::Both;
+    session(&mut a);
+    a.live_text("Привіт".into());
+    a.record_tick();
+    a.live_text("Привіт, світе".into());
+    a.cancel_recording();
+    a.record_tick();
+    a.live_text(phrase().text);
+    a.heard(Ok(phrase()));
+    assert_eq!(win::TYPED.with_borrow(Clone::clone), "Привіт");
+    assert_eq!(win::CLIP.with_borrow(Clone::clone), "original clipboard");
+    assert!(a.view.entries.is_empty());
+    assert!(!a.root.join("history.dat").exists());
+    session(&mut a);
+    a.session.as_mut().unwrap().internal = true;
+    a.live_text("Проба".into());
+    assert_eq!(a.view.test_text, "Проба");
+    a.cancel_recording();
+    a.heard(Ok(phrase()));
+    assert!(a.view.test_text.is_empty());
+    assert_eq!(win::TYPED.with_borrow(Clone::clone), "Привіт");
+}
+#[test]
+#[ignore = "Run tools/test-models.ps1 and tools/test-speech.ps1 first"]
+fn real_live_model_types_multiple_times_while_hotkey_is_down() {
+    let mut a = test_app("stream");
+    a.models = PathBuf::from("target/checks/models");
+    a.view.prefs.setup = true;
+    a.view.prefs.live_typing = true;
+    a.view.prefs.microphone = Some("fixture-uk".into());
+    a.navigate(Page::Home);
+    a.initialize();
+    win::MODS.set(6);
+    a.event(Event::Hotkey(win::HOTKEY));
+    until(&mut a, |a| {
+        a.session.is_none() || win::TYPED.with_borrow(|x| !x.is_empty())
+    });
+    let prefix = win::TYPED.with_borrow(Clone::clone);
+    assert!(prefix.starts_with("Веселка"));
+    until(&mut a, |a| {
+        a.session.is_none() || win::TYPED.with_borrow(|x| x.len() > prefix.len())
+    });
+    assert!(
+        !a.session
+            .as_ref()
+            .unwrap()
+            .control
+            .stop
+            .load(Ordering::Acquire)
+    );
+    assert!(win::DOWN.get());
+    assert_eq!(win::MODS.get(), 6);
+    assert!(a.view.status == Status::Listening);
+    assert_eq!(win::CLIP.with_borrow(Clone::clone), "original clipboard");
+    win::DOWN.set(false);
+    win::MODS.set(0);
+    until(&mut a, |a| a.session.is_none());
+    let text = win::TYPED.with_borrow(Clone::clone);
+    assert!(text.starts_with(&prefix) && text.contains("сонця"));
+    assert_eq!(text.matches("Веселка").count(), 1);
+    assert_eq!(win::CLIP.with_borrow(Clone::clone), "original clipboard");
+    assert!(a.view.entries.is_empty());
+    assert_eq!(a.windows.phases.last(), Some(&Phase::Success));
 }
 #[test]
 fn focus_change_does_not_activate_or_type_even_after_return() {

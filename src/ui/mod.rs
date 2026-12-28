@@ -56,6 +56,7 @@ pub enum Action {
     Bind,
     Mode(Mode),
     Target(Output),
+    LiveTyping,
     Language,
     AutoLanguages,
     Download,

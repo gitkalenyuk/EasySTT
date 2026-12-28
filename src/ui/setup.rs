@@ -370,7 +370,7 @@ impl Ui<'_> {
         self.test_action(645., 395., 176.);
     }
     pub(super) fn result(&mut self, x: f32, y: f32, w: f32, lines: usize) {
-        if self.v.listening() {
+        if self.v.listening() && self.v.test_text.is_empty() {
             let state = if self.v.status == Status::Listening {
                 Phase::Live
             } else {
@@ -391,6 +391,37 @@ impl Ui<'_> {
             return;
         }
         let s = self.v.test_text.replace(['\n', '\r'], " ");
+        if self.v.listening() {
+            // Keep the newest words visible in the small practice panel.
+            let rev: String = s.chars().rev().take(512).collect();
+            let mut rest = rev.as_str();
+            let mut rows = Vec::new();
+            for _ in 0..lines {
+                if rest.is_empty() {
+                    break;
+                }
+                let mut line = fit(rest, w, 15., Regular);
+                if rest != line {
+                    line.pop();
+                    if let Some(k) = line.rfind(' ') {
+                        line.truncate(k);
+                    }
+                }
+                rest = rest.strip_prefix(&line).unwrap_or_default().trim_start();
+                rows.push(line.chars().rev().collect::<String>());
+            }
+            for (row, line) in rows.iter().rev().enumerate() {
+                self.text(
+                    x,
+                    y + 21. + row as f32 * 24.,
+                    line,
+                    15.,
+                    Regular,
+                    self.p.ink,
+                );
+            }
+            return;
+        }
         self.preview(&s, x, y, w, lines)
     }
     fn preview(&mut self, mut rest: &str, x: f32, y: f32, w: f32, lines: usize) {

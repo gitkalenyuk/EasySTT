@@ -161,7 +161,14 @@ impl Ui<'_> {
                 Action::Go(Page::Recording),
             )
         } else {
-            let end = if hold {
+            let live = v.prefs.live_typing && v.prefs.output.types();
+            let end = if live {
+                l.t(
+                    "Текст з’являється, поки ви говорите",
+                    "Text appears as you speak",
+                    "Текст появляется, пока вы говорите",
+                )
+            } else if hold {
                 l.t(
                     "Відпустіть клавіші",
                     "Release the keys",
@@ -171,6 +178,16 @@ impl Ui<'_> {
                 l.t("Натисніть ще раз", "Press again", "Нажмите ещё раз")
             };
             let dest = match v.prefs.output {
+                _ if live && hold => l.t(
+                    "Відпустіть клавіші, щоб завершити.",
+                    "Release the keys to finish.",
+                    "Отпустите клавиши, чтобы завершить.",
+                ),
+                _ if live => l.t(
+                    "Натисніть ще раз, щоб завершити.",
+                    "Press again to finish.",
+                    "Нажмите ещё раз, чтобы завершить.",
+                ),
                 Output::Type => l.t(
                     "Текст з’явиться в активному полі.",
                     "Text will appear in the active field.",
@@ -442,10 +459,10 @@ impl Ui<'_> {
         let p = self.p;
         let l = self.l;
         let v = self.v;
-        self.card(L, 86., WIDTH, 227.);
+        self.card(L, 86., WIDTH, 264.);
         self.title_row(
             L + 20.,
-            125.,
+            119.,
             Icon::Keyboard,
             l.t("Гарячі клавіші", "Shortcut", "Горячие клавиши"),
             if v.conflict {
@@ -462,18 +479,18 @@ impl Ui<'_> {
                 )
             },
         );
-        self.hotkey(598., 125., 273.);
-        self.sep(L + 20., 162., WIDTH - 40.);
+        self.hotkey(598., 119., 273.);
+        self.sep(L + 20., 152., WIDTH - 40.);
         self.title_row(
             L + 20.,
-            200.,
+            185.,
             Icon::Mic,
             l.t("Режим запису", "Recording mode", "Режим записи"),
             "",
         );
         self.segments(
             544.,
-            181.,
+            166.,
             327.,
             &[
                 (
@@ -488,24 +505,61 @@ impl Ui<'_> {
                 ),
             ],
         );
-        self.sep(L + 20., 238., WIDTH - 40.);
+        self.sep(L + 20., 218., WIDTH - 40.);
         self.title_row(
             L + 20.,
-            275.,
+            251.,
             Icon::Speaker,
             l.t("Мікрофон", "Microphone", "Микрофон"),
             "",
         );
-        self.select(538., 256., 333., v.mic(), Action::Microphone);
+        self.select(538., 232., 333., v.mic(), Action::Microphone);
+        self.sep(L + 20., 284., WIDTH - 40.);
+        let can_type = v.prefs.output.types();
+        self.title_row(
+            L + 20.,
+            317.,
+            Icon::File,
+            l.t(
+                "Вводити під час диктування",
+                "Type as I speak",
+                "Вводить во время диктовки",
+            ),
+            if !can_type {
+                l.t(
+                    "Щоб увімкнути, виберіть один із режимів вставки нижче.",
+                    "Choose a typing option below to enable this.",
+                    "Чтобы включить, выберите один из режимов вставки ниже.",
+                )
+            } else if v.prefs.live_typing {
+                l.t(
+                    "Esc зупинить запис. Уже введені слова залишаться в полі.",
+                    "Esc stops dictation and leaves the words already typed.",
+                    "Esc остановит запись. Уже введённые слова останутся в поле.",
+                )
+            } else {
+                l.t(
+                    "Слова з’являтимуться в полі, поки ви говорите.",
+                    "Words will appear in the active field as you speak.",
+                    "Слова будут появляться в поле, пока вы говорите.",
+                )
+            },
+        );
+        if can_type {
+            self.toggle(829., 317., v.prefs.live_typing, Action::LiveTyping);
+        } else {
+            self.g.rect(829., 306., 40., 22., 11., p.line);
+            self.g.dot(840., 317., 8., p.panel, 255);
+        }
         self.text(
             L + 1.,
-            349.,
-            l.t("Після запису", "After recording", "После записи"),
+            380.,
+            l.t("Куди додавати текст", "Text output", "Куда добавлять текст"),
             17.,
             Bold,
             p.ink,
         );
-        self.card(L, 372., WIDTH, 165.);
+        self.card(L, 401., WIDTH, 155.);
         for (i, (output, label, ex)) in [
             (
                 Output::Type,
@@ -539,7 +593,7 @@ impl Ui<'_> {
             let on = v.prefs.output == output;
             self.g.rect(
                 x,
-                388.,
+                416.,
                 209.,
                 89.,
                 11.,
@@ -551,30 +605,30 @@ impl Ui<'_> {
             );
             self.g.rect(
                 x + 1.3,
-                389.3,
+                417.3,
                 206.4,
                 86.4,
                 9.7,
                 if on { p.soft } else { p.panel },
             );
             self.g
-                .dot(x + 20., 408., 6.5, if on { p.cta } else { p.sub }, 255);
+                .dot(x + 20., 436., 6.5, if on { p.cta } else { p.sub }, 255);
             self.g
-                .dot(x + 20., 408., if on { 2.6 } else { 5.2 }, p.panel, 255);
+                .dot(x + 20., 436., if on { 2.6 } else { 5.2 }, p.panel, 255);
             self.text(
                 x + 14.,
-                433.,
+                461.,
                 label,
                 13.4,
                 Medium,
                 if on { p.accent } else { p.ink },
             );
-            self.text(x + 14., 456., ex, 12.5, Regular, p.sub);
-            self.hit(x, 388., 209., 89., act);
+            self.text(x + 14., 484., ex, 12.5, Regular, p.sub);
+            self.hit(x, 416., 209., 89., act);
         }
         self.text(
             L + 22.,
-            505.,
+            530.,
             l.t(
                 "Якщо фокус вікна зміниться, результат з’явиться в EasySTT.",
                 "If the target changes, your text will appear in EasySTT.",
@@ -586,12 +640,20 @@ impl Ui<'_> {
         );
         self.text(
             L + 2.,
-            572.,
-            l.t(
-                "Esc скасовує диктування. Один запис може тривати до 5 хвилин.",
-                "Esc cancels dictation. Each recording can last up to 5 minutes.",
-                "Esc отменяет диктовку. Одна запись может длиться до 5 минут.",
-            ),
+            583.,
+            if can_type && v.prefs.live_typing {
+                l.t(
+                    "Для швидшого початку виберіть мову вручну. Один запис — до 5 хвилин.",
+                    "Choose a language manually for a faster start. Record up to 5 minutes.",
+                    "Для быстрого старта выберите язык вручную. Одна запись — до 5 минут.",
+                )
+            } else {
+                l.t(
+                    "Esc скасовує диктування. Один запис може тривати до 5 хвилин.",
+                    "Esc cancels dictation. Each recording can last up to 5 minutes.",
+                    "Esc отменяет диктовку. Одна запись может длиться до 5 минут.",
+                )
+            },
             13.,
             Regular,
             p.sub,
@@ -939,9 +1001,9 @@ impl Ui<'_> {
                 Icon::File,
                 l.t("Поділ на абзаци", "Paragraph breaks", "Разбивка на абзацы"),
                 l.t(
-                    "Для довгих текстів · TinyPar, 0,7 МБ",
-                    "For long texts · TinyPar, 0.7 MB",
-                    "Для длинных текстов · TinyPar, 0,7 МБ",
+                    "Лише для тексту після запису · TinyPar, 0,7 МБ",
+                    "For output after recording only · TinyPar, 0.7 MB",
+                    "Только для текста после записи · TinyPar, 0,7 МБ",
                 ),
                 v.prefs.paragraphs,
                 Action::Paragraphs,

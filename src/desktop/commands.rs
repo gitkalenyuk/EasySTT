@@ -145,6 +145,12 @@ impl App {
                 self.view.prefs.mode = m;
                 persist = true
             }
+            Action::LiveTyping => {
+                if self.view.prefs.output.types() {
+                    self.view.prefs.live_typing = !self.view.prefs.live_typing;
+                    persist = true
+                }
+            }
             Action::Target(o) => {
                 #[cfg(all(target_os = "macos", not(test)))]
                 if o.types() {

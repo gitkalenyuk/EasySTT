@@ -36,6 +36,19 @@ fn main() {
                 );
                 let filename = format!("{}-{theme:?}-{page:?}.png", locale.code());
                 g.image.save_png(out.join(filename)).unwrap();
+                if full && matches!(page, Page::Recording | Page::Home) {
+                    v.prefs.live_typing = true;
+                    let (g, hits) = render(&v, 1.);
+                    if page == Page::Recording {
+                        assert!(hits.iter().any(|h| h.action == Action::LiveTyping));
+                    }
+                    g.image
+                        .save_png(
+                            out.join(format!("{}-{theme:?}-{page:?}-Live.png", locale.code())),
+                        )
+                        .unwrap();
+                    v.prefs.live_typing = false;
+                }
             }
         }
     }

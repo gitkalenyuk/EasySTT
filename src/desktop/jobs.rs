@@ -1,4 +1,57 @@
 use super::*;
+
+// A model error or a decoder panic must also stop the microphone worker.
+struct StopCapture<'a>(&'a Control);
+impl Drop for StopCapture<'_> {
+    fn drop(&mut self) {
+        self.0.finish();
+    }
+}
+
+impl Session {
+    fn type_progress(&mut self, shortcut: Shortcut) {
+        let (Some(live), Some(target)) = (&mut self.live, self.target) else {
+            return;
+        };
+        if self.internal
+            || self.pending.is_some()
+            || live.typed == live.text.len()
+            || self.control.stop.load(Ordering::Acquire)
+        {
+            return;
+        }
+        let mods = win::modifiers();
+        let allowed = if self.held && win::held(shortcut) {
+            shortcut.modifiers
+        } else {
+            0
+        };
+        if mods & !allowed != 0 || (live.waiting_for_release && mods != 0) {
+            return;
+        }
+        match target.type_live(&live.text[live.typed..], allowed) {
+            Insertion::Sent => {
+                live.typed = live.text.len();
+                live.waiting_for_release = false;
+            }
+            Insertion::Deferred => live.waiting_for_release = true,
+            Insertion::Failed => self.target = None,
+        }
+    }
+
+    fn type_final(&self, text: &str) -> bool {
+        let Some(target) = self.target else {
+            return false;
+        };
+        let Some(live) = &self.live else {
+            return target.type_text(text);
+        };
+        let Some(rest) = text.strip_prefix(&live.text[..live.typed]) else {
+            return false;
+        };
+        rest.is_empty() || target.type_live(rest, 0) == Insertion::Sent
+    }
+}
 impl App {
     pub(super) fn install(&mut self) {
         if self.downloading.is_some() || self.session.is_some() {
@@ -109,7 +162,11 @@ impl App {
         };
         let monitor = win::foreground();
         let control = Arc::new(Control::default());
-        let request = self.view.prefs.request(&self.view.installed);
+        let live = self.view.prefs.live_typing && self.view.prefs.output.types();
+        let mut request = self.view.prefs.request(&self.view.installed);
+        if live {
+            request.paragraphs = false;
+        }
         let input = self.view.prefs.microphone.clone();
         let path = self.models.clone();
         let cache = self.engine.clone();
@@ -120,6 +177,7 @@ impl App {
             monitor,
             internal,
             held: hotkey && self.view.prefs.mode == Mode::Hold,
+            live: live.then(LiveInput::default),
             started: Instant::now(),
             pending: None,
         });
@@ -131,7 +189,7 @@ impl App {
         self.dirty = true;
         // Start cold model validation while the user is still speaking.
         // Do not open the microphone on startup or keep data after cancellation.
-        {
+        if !live {
             let cache = cache.clone();
             let path = path.clone();
             let request = request.clone();
@@ -149,6 +207,39 @@ impl App {
         }
         thread::spawn(move || {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                if live {
+                    return thread::scope(|scope| {
+                        // Bounded by MAX_SECONDS. Capture must never wait on
+                        // decoding or lose input while a model is loading.
+                        let (tx, rx) = mpsc::channel();
+                        let mic_control = &control;
+                        let mic = scope.spawn(move || {
+                            record::capture_into(input.as_deref(), mic_control, |block| {
+                                if tx.send(block).is_err() {
+                                    mic_control.finish()
+                                }
+                            })
+                        });
+                        let stop = StopCapture(&control);
+                        let mut slot = cache.lock().unwrap_or_else(|e| e.into_inner());
+                        let engine = slot.get_or_insert_with(|| Engine::new(path));
+                        let decoded = engine.prepare(&request).and_then(|_| {
+                            engine.recognize_live(
+                                rx.into_iter(),
+                                &request,
+                                || control.is_canceled(),
+                                |text| {
+                                    if !control.stop.load(Ordering::Acquire) {
+                                        let _ = sender.send(Signal::Live(text.to_owned()));
+                                    }
+                                },
+                            )
+                        });
+                        drop(stop);
+                        mic.join().expect("capture worker").map_err(Problem::Mic)?;
+                        decoded.map_err(Problem::Speech)
+                    });
+                }
                 let audio = record::capture(input.as_deref(), &control).map_err(Problem::Mic)?;
                 if control.is_canceled() {
                     return Err(Problem::Speech(Failure::Canceled));
@@ -170,9 +261,26 @@ impl App {
             self.dirty = true
         }
     }
+    pub(super) fn live_text(&mut self, text: String) {
+        let Some(s) = &mut self.session else { return };
+        let Some(live) = &mut s.live else { return };
+        if s.control.stop.load(Ordering::Acquire) || s.pending.is_some() {
+            return;
+        }
+        if s.internal {
+            self.view.test_text = text;
+            self.dirty = true;
+        } else if text.starts_with(&live.text) {
+            // Coalesce all decoder updates queued within a single UI frame.
+            live.text = text;
+        }
+    }
     pub(super) fn cancel_recording(&mut self) {
         if let Some(s) = &self.session {
             s.control.cancel();
+            if s.internal {
+                self.view.test_text.clear();
+            }
             if s.pending.is_some() {
                 self.complete(Phase::Canceled)
             } else {
@@ -218,6 +326,7 @@ impl App {
             s.control.finish();
         }
         let last_status = self.view.status;
+        s.type_progress(self.view.prefs.shortcut);
         if s.control.stop.load(Ordering::Acquire) {
             self.view.status = Status::Processing
         } else if s.control.live.load(Ordering::Acquire) {
@@ -331,10 +440,15 @@ impl App {
             return;
         }
         let output = self.view.prefs.output;
-        let typed = !output.types()
-            || session
-                .target
-                .is_some_and(|destination| destination.type_text(&t.text));
+        let typed = !output.types() || session.type_final(&t.text);
+        #[cfg(all(target_os = "linux", not(test)))]
+        if std::env::var_os("EASYSTT_UI_TEST").is_some()
+            && std::env::var_os("GITHUB_ACTIONS").is_some()
+        {
+            use sha2::{Digest, Sha256};
+            eprintln!("Expected characters: {}", t.text.chars().count());
+            eprintln!("Fixture digest: {:x}", Sha256::digest(t.text.as_bytes()));
+        }
         let copied = !output.copies() || win::copy(self.windows.main, &t.text);
         self.complete(if typed && copied {
             Phase::Success
