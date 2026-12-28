@@ -9,7 +9,8 @@ if [[ $job == Linux-x86_64 ]]; then
   sudo apt-get -qq update
   sudo apt-get install -y --no-install-recommends libasound2-dev libgtk-3-dev libayatana-appindicator3-dev \
     libgtk-layer-shell-dev libxdo-dev libsecret-1-dev libcurl4-openssl-dev libatspi2.0-dev \
-    fonts-liberation2 pkg-config xvfb xauth dbus-x11 ffmpeg desktop-file-utils
+    fonts-liberation2 pkg-config xvfb xauth dbus-x11 ffmpeg desktop-file-utils \
+    libasound2-plugins pulseaudio pulseaudio-utils xdotool xclip
 elif [[ $job == macOS-universal ]]; then
   rustup target add x86_64-apple-darwin
 fi
@@ -49,7 +50,10 @@ fi
 cargo test --locked --release --lib --bin EasySTT -- --ignored
 
 case "$job" in
-  Linux-x86_64) bash tools/package-linux.sh "$version" ;;
+  Linux-x86_64)
+    dbus-run-session -- xvfb-run -a -s '-screen 0 1600x1000x24' timeout 65 bash tools/ci-x11.sh
+    bash tools/package-linux.sh "$version"
+    ;;
   macOS-universal) bash tools/package-macos.sh "$version" ;;
   macOS-Intel-check)
     [[ $(uname -m) == x86_64 ]]

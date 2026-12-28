@@ -36,6 +36,8 @@ jobs:
       - name: Build, test and package
         if: inputs.platform == 'all' || inputs.platform == matrix.system
         shell: bash
+        env:
+          EASYSTT_RUNNER: ${{ runner.environment }}
         run: bash tools/native-ci.sh "${{ matrix.label }}"
       - name: Save verified packages and render checks
         if: (inputs.platform == 'all' || inputs.platform == matrix.system) && success()
