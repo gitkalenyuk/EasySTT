@@ -5,7 +5,7 @@ on:
       platform:
         description: Target platforms (macos-intel builds a universal DMG on an Intel host)
         type: choice
-        options: [all, linux, macos, macos-intel, macos-arm]
+        options: [all, windows, linux, macos, macos-intel, macos-arm]
         default: all
       macos_image:
         description: GitHub-hosted macOS image
@@ -17,7 +17,21 @@ permissions:
   contents: read
 
 jobs:
+  windows-input:
+    if: inputs.platform == 'windows' || inputs.platform == 'all'
+    name: Windows live input
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check delivery to external fields on the disposable runner
+        env:
+          EASYSTT_RUNNER: ${{ runner.environment }}
+        run: cargo run --locked --example windows_input
   desktop:
+    if: inputs.platform != 'windows'
     name: "${{ matrix.label }}"
     strategy:
       fail-fast: false
