@@ -86,6 +86,11 @@ h2{font-size:clamp(31px,3.35vw,48px);letter-spacing:-.038em;line-height:1.08}
 .styles button{font-size:14px;font-weight:510;color:#c5c6db;padding:8px clamp(13px,1.65vw,22px);border-radius:7px}
 .styles button:hover{color:white}
 .styles [aria-pressed=true]{color:white;background:#454362;box-shadow:0 1px 2px #07081e66}
+#live{display:flex;align-items:center;text-align:left;gap:11px;font-size:15px;line-height:1.35;color:#f8f8ff;margin:0 0 17px;padding:4px 0}
+#live span:first-child{width:37px;height:22px;display:flex;align-items:center;padding:3px;background:#585a76;border-radius:20px;flex-shrink:0}
+#live span:first-child:before{content:"";width:16px;height:16px;background:white;border-radius:50%;transition:transform .16s}
+#live[aria-checked=true] span:first-child{background:#9875ff}
+#live[aria-checked=true] span:first-child:before{transform:translateX(15px)}
 #simulate{gap:9px;padding:13px 20px;border-radius:11px;background:#c3b4ff;color:#20154e;font-size:15px;font-weight:650}
 #simulate:hover{background:#d5c9ff}
 .demo-info p.hint{font-size:13px;color:#b1b2c7;margin-top:12px}
@@ -207,4 +212,4 @@ footer span a{color:var(--accent)}
   footer .brand{grid-column:span 2}footer>span{grid-column:span 2}
 }
 @media(max-width:370px){.styles button{padding:8px 10px}.brand{font-size:19px}.tools{gap:5px}.meta{font-size:11px}.primary{font-size:14px}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::after{transition:none!important;animation:none!important}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important;animation:none!important}}

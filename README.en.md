@@ -30,6 +30,14 @@ X11 has the broadest Linux support. On Wayland, shortcut registration depends on
 4. Choose a microphone and shortcut. The trial phrase stays inside EasySTT. Finish setup. On Linux desktops without a system tray, minimize the window to keep the app running.
 5. Click a text field, hold the shortcut, wait for the recording indicator, speak and release. **Esc** cancels. A recording can last up to five minutes.
 
+## Type as I speak
+
+Open **Recording & text**, select **Type text** or **Type and copy**, and turn on **Type as I speak**. Focus a text field and hold the shortcut while speaking. In toggle mode, press once to start and again to finish.
+
+Text arrives in short groups as the model confirms words. Automatic language selection can take a few seconds. Pick a language manually for a faster start. EasySTT only appends new words. **Esc** stops dictation and leaves the words already typed. Optional history and clipboard copies receive the whole transcript once at the end. **Copy only** waits until you finish.
+
+Leave this switch off (the default) for full-phrase revisions and automatic paragraph breaks. If your editor ignores input while keys are held, try **Toggle**. On X11, fields without AT-SPI support receive text after key release. [Compare both modes in the demo](https://gitkalenyuk.github.io/EasySTT/#demo).
+
 ## Everyday use
 
 - Open the tray or macOS menu bar item to access settings, pause, change language or quit. Launching the application again opens the running instance.

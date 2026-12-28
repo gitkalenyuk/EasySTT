@@ -27,7 +27,11 @@ Run [Build native desktops](.github/workflows/desktop.yml) manually for the desi
 
 Use `macos-arm` or `macos-intel` for one universal packaging job on a specific host. The optional `macos_image` field selects a GitHub-hosted macOS 15 or 26 image. Both configurations use the macOS 12 deployment target.
 
-[tools/native-ci.sh](tools/native-ci.sh) checks the real model download and recognizer with a public Ukrainian fixture. Only the ephemeral GitHub-hosted Linux runner runs [the X11 test](tools/ci-x11.sh). A private Xvfb display, D-Bus session, PulseAudio monitor and throwaway profile keep the test separate from the user's desktop. No physical microphone is required.
+[tools/native-ci.sh](tools/native-ci.sh) checks the real model download and recognizer with a public Ukrainian fixture. Only the ephemeral GitHub-hosted Linux runner runs [the X11 test](tools/ci-x11.sh). A private Xvfb display, D-Bus session, PulseAudio monitor and throwaway profile keep the test separate from the user's desktop. The live test checks that an external GTK input grows more than once during playback, then compares the full result with the transcript. No physical microphone is required.
+
+The `windows` workflow choice uses [an isolated input fixture](examples/windows_input.rs) on a disposable GitHub-hosted Windows runner. It checks Ctrl + Shift + Space in a native control and a local browser page with a temporary profile. For local checks, use the Rust test suite. Its desktop harness simulates modifiers, focus and text delivery in memory.
+
+On Windows, live typing uses `EM_REPLACESEL` in standard Edit and RichEdit fields. Chromium filters ASCII characters while Ctrl is down. In those windows EasySTT sends Unicode with a paired right Alt press and release in the same `SendInput` batch, keeping the shortcut held. The browser check includes spaces, Latin letters, Cyrillic, punctuation, digits and an emoji. It checks the original modifier state and clipboard sequence as well as the text. If an editor or keyboard utility intercepts these events, test with toggle mode.
 
 For manual acceptance, grant microphone permission, select a device and test the shortcut in a plain editor. On macOS check both Accessibility permission states and the menu bar. On Linux check X11, the Wayland shortcut portal or `easystt --toggle`, the tray and the copy-only path. Then test cancellation, focus changes, lock/unlock of the keyring, login startup, and offline restart. Keep real microphone and desktop tests separate from CI.
 
@@ -61,6 +65,7 @@ The desktop harness replaces hotkey, window, audio input, clipboard and text del
 ./tools/test-models.ps1 -Names 'pl-cs-sk.tzf.gz'
 ./tools/test-speech.ps1 -Extended
 cargo run --locked --release --example recognize -- --extended
+cargo run --locked --release --example recognize -- --extended --live
 ./tools/release.ps1 -WithSpeech
 ```
 
@@ -73,7 +78,8 @@ Use a non-sensitive text document and synthetic phrases. Please exclude audio, p
 - Start with a new profile, change interface language, choose the default trio, cancel a download, retry, then try a spoken phrase in the wizard. Verify that only the wizard displays the trial transcript.
 - Finish setup and close the window. Confirm that tray actions, pause, reopen, second launch and quit work. Disconnect the network and try a second dictation.
 - In a text editor, use a known clipboard marker. Check hold, toggle, cancellation with Esc, a conflicting shortcut and switching to a new shortcut. Confirm that typing leaves the marker intact. Test both optional clipboard modes.
-- Switch to a second application while recording. Check that the first window stays in the background, neither app receives the transcript, and recovery is available in EasySTT.
+- Turn on **Recording & text → Type as I speak**. Check that the field grows several times before release and only the remaining words arrive at the end. Repeat with toggle, cancel, and copy-only. Check that Esc leaves the existing text in place and does not add a history row.
+- Switch to a second application while recording. Check that the first window stays in the background, typing stops immediately, the new window gets no text, and recovery is available in EasySTT.
 - Try both a system microphone and a named device. Check the no-permission and unplugged-device states. Test all three indicators, disabled motion, two displays and a non-default DPI.
 - Enable history temporarily with synthetic text. Verify selection, copying, removal, persistence after restart and deletion when disabled. Check that disabling startup removes the current user’s startup entry.
 
@@ -94,6 +100,7 @@ GitHub Pages serves [docs](docs) directly from `main`. Its demo plays a scripted
 | Path | Responsibility |
 | --- | --- |
 | [src/desktop](src/desktop) | Desktop event loop, tray, recording indicator, command handling, worker lifetimes and focus guards |
+| [src/speech/live.rs](src/speech/live.rs) | Language choice, incremental TinyASR session, stable word boundaries and append-only updates |
 | [native](native) and [src/portable.rs](src/portable.rs) | GTK/X11, Wayland portal, AppKit, Carbon, keyring, optional startup and encrypted history |
 | [src/ui](src/ui) | Setup, language search, settings, translations and hit regions |
 | [src/record.rs](src/record.rs) | WASAPI, ALSA and Core Audio capture through CPAL, mono conversion and bounded resampling to 16 kHz |

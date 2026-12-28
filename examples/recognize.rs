@@ -64,6 +64,41 @@ fn main() {
             );
             assert_eq!(&r.language, name);
             assert!(r.text.len() > 12);
+            if live && name == "uk" {
+                assert_eq!(r.text.matches("Веселка").count(), 1);
+                assert!(!r.text.contains("що що ") && !r.text.contains("проти проти "));
+            }
+        }
+        if live {
+            let silent = std::iter::repeat_with(|| vec![0.; 1280]).take(54);
+            assert!(matches!(
+                engine.recognize_live(silent, &req, || false, |_| panic!("typed silence")),
+                Err(Failure::Quiet)
+            ));
+            let canceled = std::cell::Cell::new(false);
+            let mut reader = hound::WavReader::open(dir.join("uk.wav")).unwrap();
+            let pcm = reader
+                .samples::<i16>()
+                .map(|v| v.unwrap() as f32 / 32768.)
+                .collect::<Vec<_>>();
+            req.language = "uk".into();
+            let stream = std::iter::repeat_with(|| vec![0.; 1280])
+                .take(50)
+                .chain(pcm.chunks(1280).map(|p| p.to_vec()));
+            let result = engine.recognize_live(
+                stream,
+                &req,
+                || canceled.get(),
+                |prefix| {
+                    assert!(
+                        !canceled.replace(true),
+                        "received another update after cancel"
+                    );
+                    assert!(prefix.starts_with("Веселка"));
+                },
+            );
+            assert!(matches!(result, Err(Failure::Canceled)));
+            println!("Silence, delayed onset and cancel passed (auto={auto})");
         }
     }
     assert!(matches!(

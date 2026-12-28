@@ -100,15 +100,29 @@ fs.mkdirSync(out,{recursive:true});
       }
       await page.click("#simulate");
       assert(await page.locator(".example.recording").count());
+      assert.equal(await page.locator("#live").getAttribute("aria-checked"), "true");
+      const listening=await page.locator("#typed").textContent();
+      await page.waitForFunction(s=>document.getElementById("typed").textContent!==s,listening);
+      assert(await page.locator(".example.recording").count());
+      const first=await page.locator("#typed").textContent();
+      await page.waitForFunction(s=>document.getElementById("typed").textContent.length>s.length,first);
+      assert((await page.locator("#typed").textContent()).startsWith(first));
+      assert(await page.locator(".example.recording").count());
+      if(lang==="uk")await page.locator("#demo").screenshot({path:path.join(out,"live-demo.png")});
+      await page.click("#live");
+      assert.equal(await page.locator("#live").getAttribute("aria-checked"), "false");
+      await page.waitForTimeout(1400);
+      assert.equal(await page.locator("#typed").textContent(), listening);
       await page.click("#simulate");
       assert.equal(await page.locator(".example.recording").count(),0);
+      await page.click("#live");
       await page.locator("summary").first().click();
       assert.equal(await page.locator("details[open]").count(),1);
       await page.locator("summary").first().click();
     }
     await page.selectOption("#lang","uk");
     await page.click("#simulate");
-    await page.waitForFunction(()=>document.getElementById("typed").textContent.startsWith("Домовилися"),null,{timeout:10000});
+    await page.waitForFunction(()=>document.getElementById("typed").textContent==="Домовилися, зустрінемося завтра о десятій.",null,{timeout:10000});
     assert.deepEqual(errors,[]);
     console.log("OK — 39 layout/language combinations, 12 app views, 3 styles, demo, FAQ, mobile anchor, download links and 21 platform/language checks.");
   }finally{await browser.close()}

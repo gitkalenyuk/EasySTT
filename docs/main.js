@@ -10,13 +10,15 @@ const strings = {
   },
   en: {
     title:"EasySTT — local voice typing for Windows, macOS and Linux",skip:"Skip to content",navDemo:"How it works",navApp:"App",navFaq:"FAQ",
-    line1:"You speak.",line2:"EasySTT types.",lead:"Hold your shortcut, speak, then release. Your words appear at the cursor. Your audio stays on your computer.",
+    line1:"You speak.",line2:"EasySTT types.",lead:"Hold your shortcut and speak. Text appears at the cursor as you talk or when you finish. Your audio stays on your computer.",
     download:"Download for",try:"Watch the demo",free:"Free",dictation:"Dictation",example:"Example",space:"Space",demoHeading:"From voice to text",
-    demoLead:"Pick an indicator and run the demo to see what happens while you talk and when you let go.",
+    demoLead:"Choose an indicator and try both modes. Watch the words appear as you speak or see the whole phrase at the end.",
+    live:"Type as I speak",qLive:"How can I see words as I speak?",
+    aLive:"In Recording & text, choose a typing option and turn on Type as I speak. Words appear in short groups with a small delay. Select a language manually for a faster start. Esc stops dictation and leaves the words already typed in the field.",
     pulse:"Pulse",ribbon:"Ribbon",orbit:"Orbit",play:"Run the demo",hint:"The demo doesn’t use your microphone.",
     settings:"Make it yours",first:"Always in the tray",firstTxt:"Set it up once. After that, all you need is a shortcut.",
     second:"Dictation languages",secondTxt:"Pick a language or let TinyASR identify one for each recording.",
-    third:"Shortcuts and clipboard",thirdTxt:"Hold to talk or press twice. Type into a field, copy to the clipboard, or both.",
+    third:"Recording & text",thirdTxt:"Type as you speak or after recording. Keep a copy on your clipboard if you like.",
     fourth:"Privacy",fourthTxt:"Audio is never saved. Text history is off by default.",
     faq:"Questions, answered",question:"Ask on GitHub",q1:"How do I get started?",
     a1:"Open the app and choose your languages. Download the models and test your microphone in the setup wizard. Place the cursor in a text field, hold Ctrl + Shift + Space, speak and release.",
@@ -34,13 +36,15 @@ const strings = {
   },
   ru: {
     title:"EasySTT — голосовой ввод для Windows, macOS и Linux",skip:"К содержанию",navDemo:"Как это работает",navApp:"Программа",navFaq:"Вопросы",
-    line1:"Вы говорите.",line2:"EasySTT печатает.",lead:"Зажмите клавиши, продиктуйте и отпустите. Текст появится там, где стоит курсор. Звук остаётся на вашем компьютере.",
+    line1:"Вы говорите.",line2:"EasySTT печатает.",lead:"Зажмите клавиши и говорите. Текст появится у курсора во время диктовки или после записи. Звук остаётся на вашем компьютере.",
     download:"Скачать для",try:"Посмотреть демо",free:"Бесплатно",dictation:"Диктовка",example:"Пример",space:"Пробел",demoHeading:"От голоса к тексту",
-    demoLead:"Выберите индикатор и нажмите кнопку. Посмотрите, что происходит во время записи и после отпускания клавиш.",
+    demoLead:"Выберите индикатор и сравните два режима ввода. Текст может появляться постепенно или целой фразой.",
+    live:"Вводить во время диктовки",qLive:"Как видеть слова, пока я говорю?",
+    aLive:"В разделе «Запись и текст» выберите режим вставки и включите «Вводить во время диктовки». Слова появятся короткими фрагментами с небольшой задержкой. Для быстрого старта выберите язык вручную. Esc остановит запись и оставит уже введённые слова в поле.",
     pulse:"Пульс",ribbon:"Волна",orbit:"Орбита",play:"Запустить демо",hint:"Демо работает без доступа к микрофону.",
     settings:"Настройте под себя",first:"Под рукой в трее",firstTxt:"Настройте один раз. Дальше достаточно нажать горячие клавиши.",
     second:"Языки диктовки",secondTxt:"Выбирайте вручную или позвольте TinyASR определять язык каждой записи.",
-    third:"Клавиши и буфер обмена",thirdTxt:"Удерживайте клавиши или нажимайте дважды. Вставляйте текст или копируйте его.",
+    third:"Запись и текст",thirdTxt:"Ввод во время диктовки или после неё. Копирование в буфер по желанию.",
     fourth:"Приватность",fourthTxt:"Аудио не сохраняется. История текста по умолчанию отключена.",
     faq:"Частые вопросы",question:"Задать вопрос на GitHub",q1:"Как начать?",
     a1:"Откройте программу, выберите языки и скачайте модели. Проверьте микрофон в мастере настройки. Поставьте курсор в поле, зажмите Ctrl + Shift + Пробел и говорите. Отпустите клавиши для ввода текста.",
@@ -72,6 +76,14 @@ function sample(state){
   $("typed").style.color=state==="sample"?"var(--ink)":"#6c718b";
   $("simulate").querySelector("span").textContent=strings[lang][started!=null?"stop":state==="sample"?"replay":"play"];
   document.querySelector(".example").classList.toggle("recording",state==="listening");
+}
+function showWords(elapsed) {
+  if ($("live").getAttribute("aria-checked") !== "true" || elapsed < .85) return;
+  const words = strings[lang].sample.split(" ");
+  const n = Math.min(words.length - 1, 1 + Math.floor((elapsed - .85) * (words.length - 1) / 2.7));
+  const part = words.slice(0, n).join(" ");
+  if ($("typed").textContent !== part) $("typed").textContent = part;
+  $("typed").style.color = "var(--ink)";
 }
 function platform(){
   const os=navigator.userAgentData?.platform || navigator.platform;
@@ -186,6 +198,7 @@ function refresh(){
     const step=elapsed<3.6?"listening":elapsed<4.2?"processing":"sample";
     if(step==="sample")started=null;
     if(step!==sampleState)sample(step);
+    if(step!=="sample")showWords(elapsed);
   }
   draw($("wave"),style,reduced.matches?1.8:elapsed+1,sampleState,elapsed);
   if(started!==null)frame=requestAnimationFrame(refresh);
@@ -198,6 +211,13 @@ document.querySelectorAll("[data-style]").forEach(b=>b.addEventListener("click",
   if(started===null)sample("empty");
   refresh();
 }));
+$("live").addEventListener("click",()=>{
+  const button = $("live");
+  button.setAttribute("aria-checked", String(button.getAttribute("aria-checked") !== "true"));
+  if (started !== null) started = performance.now();
+  sample(started === null ? "empty" : "listening");
+  refresh();
+});
 $("simulate").addEventListener("click",()=>{
   if(started!==null){started=null;sample("empty")}else{started=performance.now();sample("listening")}
   refresh();
