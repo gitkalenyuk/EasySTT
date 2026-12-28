@@ -9,7 +9,7 @@ impl Drop for StopCapture<'_> {
 }
 
 impl Session {
-    fn type_progress(&mut self, shortcut: Shortcut) {
+    fn type_progress(&mut self) {
         let (Some(live), Some(target)) = (&mut self.live, self.target) else {
             return;
         };
@@ -21,8 +21,8 @@ impl Session {
             return;
         }
         let mods = win::modifiers();
-        let allowed = if self.held && win::held(shortcut) {
-            shortcut.modifiers
+        let allowed = if let Some(shortcut) = self.held.filter(|k| win::held(*k)) {
+            shortcut.modifiers | shortcut.modifier_bit()
         } else {
             0
         };
@@ -124,11 +124,11 @@ impl App {
         self.tray(false);
         self.dirty = true;
     }
-    pub(super) fn begin(&mut self, internal: bool, hotkey: bool) {
+    pub(super) fn begin(&mut self, internal: bool, hotkey: Option<Shortcut>) {
         if self.session.is_some() || self.downloading.is_some() || self.view.capturing {
             return;
         }
-        if self.view.paused && hotkey {
+        if self.view.paused && hotkey.is_some() {
             return;
         }
         self.scan();
@@ -176,7 +176,7 @@ impl App {
             target,
             monitor,
             internal,
-            held: hotkey && self.view.prefs.mode == Mode::Hold,
+            held: hotkey.filter(|_| self.view.prefs.mode == Mode::Hold),
             live: live.then(LiveInput::default),
             started: Instant::now(),
             pending: None,
@@ -319,14 +319,13 @@ impl App {
                 self.deliver(t);
                 return;
             }
-        } else if s.held
-            && !s.control.stop.load(Ordering::Acquire)
-            && !win::held(self.view.prefs.shortcut)
+        } else if !s.control.stop.load(Ordering::Acquire)
+            && s.held.is_some_and(|shortcut| !win::held(shortcut))
         {
             s.control.finish();
         }
         let last_status = self.view.status;
-        s.type_progress(self.view.prefs.shortcut);
+        s.type_progress();
         if s.control.stop.load(Ordering::Acquire) {
             self.view.status = Status::Processing
         } else if s.control.live.load(Ordering::Acquire) {

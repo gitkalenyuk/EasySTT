@@ -54,6 +54,10 @@ pub enum Action {
     CycleTheme,
     Microphone,
     Bind,
+    #[cfg(windows)]
+    BindSecondary,
+    #[cfg(windows)]
+    ClearSecondary,
     Mode(Mode),
     Target(Output),
     LiveTyping,
@@ -133,6 +137,9 @@ pub struct View {
     pub status: Status,
     pub paused: bool,
     pub capturing: bool,
+    pub capturing_secondary: bool,
+    #[cfg(windows)]
+    pub secondary_conflict: bool,
     pub conflict: bool,
     pub hover: Option<Action>,
     pub focused: Option<Action>,
@@ -603,7 +610,7 @@ impl Ui<'_> {
     }
     fn hotkey(&mut self, x: f32, cy: f32, w: f32) {
         let keys = self.v.keys();
-        let label = if self.v.capturing {
+        let label = if self.v.capturing && !self.v.capturing_secondary {
             self.l
                 .t("Натисніть клавіші…", "Press new keys…", "Нажмите клавиши…")
         } else {
@@ -616,7 +623,7 @@ impl Ui<'_> {
             38.,
             label,
             Some(Icon::Keyboard),
-            self.v.capturing,
+            self.v.capturing && !self.v.capturing_secondary,
             Action::Bind,
         );
         if self.v.conflict {

@@ -37,6 +37,8 @@ enum Event {
     Restored,
     Hotkey(i32),
     Key(u32),
+    #[cfg(windows)]
+    KeyReleased(u32),
     Char(char),
     FocusLost,
     Pointer(i32, i32, bool),
@@ -73,7 +75,7 @@ struct Session {
     target: Option<win::Destination>,
     monitor: HWND,
     internal: bool,
-    held: bool,
+    held: Option<Shortcut>,
     live: Option<LiveInput>,
     started: Instant,
     pending: Option<(Transcript, Instant)>,
@@ -102,6 +104,10 @@ struct App {
     cache_deadline: Option<Instant>,
     last_paint: Instant,
     bound: Option<Shortcut>,
+    #[cfg(windows)]
+    secondary: Option<Shortcut>,
+    #[cfg(windows)]
+    pending_modifier: Option<u32>,
 }
 pub fn run() -> Result<(), String> {
     let Some(windows) = Windows::new()? else {
@@ -138,6 +144,8 @@ pub fn run() -> Result<(), String> {
         flag.store(true, Ordering::Relaxed)
     }
     win::bind(app.windows.main, None);
+    #[cfg(windows)]
+    win::bind_secondary(app.windows.main, None);
     win::cancel_binding(app.windows.main, false);
     Ok(())
 }
@@ -175,6 +183,10 @@ impl App {
             cache_deadline: None,
             last_paint: Instant::now(),
             bound: None,
+            #[cfg(windows)]
+            secondary: None,
+            #[cfg(windows)]
+            pending_modifier: None,
         }
     }
     fn initialize(&mut self) {
@@ -323,7 +335,14 @@ impl App {
         } else if !v.prefs.setup {
             l.t("Налаштування", "Setup", "Настройка").into()
         } else {
-            format!("{} · {}", v.keys(), v.prefs.lang_name())
+            let keys = v.keys();
+            #[cfg(windows)]
+            let keys = if let Some(extra) = v.prefs.secondary {
+                format!("{} / {}", keys, extra.names(l).join(" + "))
+            } else {
+                keys
+            };
+            format!("{} · {}", keys, v.prefs.lang_name())
         };
         self.windows.tray(&format!("EasySTT · {status}"), restore);
     }
@@ -339,6 +358,18 @@ impl App {
         if self.bound != wanted || self.view.conflict {
             self.view.conflict = !win::bind(self.windows.main, wanted);
             self.bound = if self.view.conflict { None } else { wanted };
+        }
+        #[cfg(windows)]
+        {
+            let wanted = self.view.prefs.secondary.filter(|_| enabled);
+            if self.secondary != wanted || self.view.secondary_conflict {
+                self.view.secondary_conflict = !win::bind_secondary(self.windows.main, wanted);
+                self.secondary = if self.view.secondary_conflict {
+                    None
+                } else {
+                    wanted
+                };
+            }
         }
     }
     fn paint(&mut self) {
@@ -365,6 +396,9 @@ impl App {
         self.windows.tick_ms(delay)
     }
     fn open(&mut self) {
+        if self.windows.visible() && win::foreground() == self.windows.main {
+            return;
+        }
         self.windows.show();
         self.dirty = true;
         if self.session.is_none() {
@@ -381,7 +415,7 @@ impl App {
         if self.session.is_some() {
             self.cancel_recording()
         }
-        if !self.view.prefs.setup || !self.windows.can_hide() {
+        if !self.view.prefs.setup || (!cfg!(windows) && !self.windows.can_hide()) {
             self.exit = true;
             return;
         }
@@ -453,7 +487,7 @@ impl App {
                     && self.view.picker.is_none()
                     && self.view.details.is_none() =>
             {
-                self.begin(win::foreground() == self.windows.main, false)
+                self.begin(win::foreground() == self.windows.main, None)
             }
             #[cfg(unix)]
             Event::Toggle => (),
@@ -484,6 +518,13 @@ impl App {
                 self.dirty = true
             }
             Event::Key(key) => self.key(key),
+            #[cfg(windows)]
+            Event::KeyReleased(key) => {
+                if self.view.capturing && self.pending_modifier == Some(key) {
+                    self.pending_modifier = None;
+                    self.accept_shortcut(key);
+                }
+            }
             Event::Char(ch) => {
                 if let Some(p) = self.view.picker.as_mut()
                     && !ch.is_control()
@@ -497,6 +538,14 @@ impl App {
                 }
             }
             Event::Pointer(x, y, click) => {
+                #[cfg(windows)]
+                if click
+                    && self.view.capturing
+                    && (self.view.capturing_secondary || win::modifiers() != 0)
+                {
+                    self.accept_shortcut(1);
+                    return;
+                }
                 let hit = self.windows.hit(x, y);
                 if self.view.hover != hit {
                     self.view.hover = hit;
@@ -509,15 +558,9 @@ impl App {
                     }
                 }
             }
-            Event::Hotkey(win::HOTKEY) if self.bound.is_some() => {
-                if self.session.is_none() {
-                    let internal =
-                        self.view.page == Page::Practice || win::foreground() == self.windows.main;
-                    self.begin(internal, true)
-                } else if self.view.prefs.mode == Mode::Toggle {
-                    self.stop()
-                }
-            }
+            Event::Hotkey(win::HOTKEY) => self.trigger(self.bound),
+            #[cfg(windows)]
+            Event::Hotkey(win::SECONDARY) => self.trigger(self.secondary),
             Event::Hotkey(win::CANCEL) => self.cancel_recording(),
             Event::Hotkey(_) => (),
             Event::Wheel(n) => {
@@ -535,56 +578,140 @@ impl App {
             }
         }
     }
+    fn trigger(&mut self, shortcut: Option<Shortcut>) {
+        let Some(shortcut) = shortcut else { return };
+        if self.session.is_none() {
+            let internal =
+                self.view.page == Page::Practice || win::foreground() == self.windows.main;
+            self.begin(internal, Some(shortcut))
+        } else if self.view.prefs.mode == Mode::Toggle {
+            self.stop()
+        }
+    }
+    fn accept_shortcut(&mut self, key: u32) {
+        let l = self.view.prefs.locale;
+        let mut new = Shortcut {
+            modifiers: win::modifiers(),
+            key,
+        };
+        new.modifiers &= !new.modifier_bit();
+        if !new.valid() {
+            self.notice(
+                l.t(
+                    "Ця клавіша недоступна. Спробуйте іншу комбінацію.",
+                    "This key is unavailable. Try a different shortcut.",
+                    "Эта клавиша недоступна. Выберите другую комбинацию.",
+                ),
+                true,
+            );
+            return;
+        }
+        self.view.capturing = false;
+        self.dismiss();
+        self.dirty = true;
+        #[cfg(windows)]
+        {
+            self.pending_modifier = None;
+            let extra = self.view.capturing_secondary || new.mouse();
+            self.view.capturing_secondary = false;
+            let other = if extra {
+                Some(self.view.prefs.shortcut)
+            } else {
+                self.view.prefs.secondary
+            };
+            if other == Some(new) {
+                self.notice(
+                    l.t(
+                        "Ця комбінація вже призначена",
+                        "This shortcut is already assigned",
+                        "Эта комбинация уже назначена",
+                    ),
+                    true,
+                );
+                self.rebind();
+                return;
+            }
+            if new.modifiers == 0 && !matches!(new.key, 4..=6 | 112..=135) {
+                let info = if new.mouse() {
+                    l.t("Звичайний клік залишиться. Утримання кнопки 0,45 с починатиме диктування в інших програмах. Призначити?",
+                        "Normal clicks still work. Holding the button for 0.45 seconds will start dictation in other apps. Assign it?",
+                        "Обычный клик сохранится. Удержание кнопки 0,45 с начнёт диктовку в других программах. Назначить?")
+                } else if new.modifier_bit() != 0 {
+                    l.t("Утримання цієї клавіші 0,3 с вмикатиме диктування навіть під час роботи в інших програмах. Призначити?",
+                        "Holding this key for 0.3 seconds will start dictation even in other apps. Assign it?",
+                        "Удержание этой клавиши 0,3 с включит диктовку даже в других программах. Назначить?")
+                } else {
+                    l.t("Клавіша запускатиме диктування замість звичайної дії в усіх програмах. Призначити?",
+                        "This key will start dictation in place of its normal action in all apps. Assign it?",
+                        "Клавиша запустит диктовку вместо обычного действия во всех программах. Назначить?")
+                };
+                if !self
+                    .windows
+                    .confirm(&format!("{}\n\n{info}", new.names(l).join(" + ")))
+                {
+                    self.rebind();
+                    return;
+                }
+            }
+            if extra {
+                if win::bind_secondary(self.windows.main, Some(new)) {
+                    self.secondary = Some(new);
+                    self.view.prefs.secondary = Some(new);
+                    self.view.secondary_conflict = false;
+                    self.save();
+                } else {
+                    self.secondary = None;
+                    self.notice(
+                        l.t(
+                            "Не вдалося призначити. Попередні клавіші збережено.",
+                            "Unavailable. Your previous shortcuts are unchanged.",
+                            "Не удалось назначить. Предыдущие клавиши сохранены.",
+                        ),
+                        true,
+                    );
+                }
+                self.rebind();
+                self.tray(false);
+                return;
+            }
+        }
+        if win::bind(self.windows.main, Some(new)) {
+            self.bound = Some(new);
+            self.view.prefs.shortcut = new;
+            self.view.conflict = false;
+            self.save();
+        } else {
+            self.bound = None;
+            self.notice(
+                l.t(
+                    "Клавіші вже зайняті. Залишено попередню комбінацію",
+                    "Shortcut taken. Kept the previous one",
+                    "Клавиши уже заняты. Оставлена прежняя комбинация",
+                ),
+                true,
+            )
+        }
+        self.rebind();
+        self.tray(false);
+    }
     fn key(&mut self, key: u32) {
         let l = self.view.prefs.locale;
         if self.view.capturing {
             if key == 27 {
                 self.view.capturing = false;
+                self.view.capturing_secondary = false;
                 self.dismiss();
                 self.rebind();
                 return;
             }
             if matches!(key,16..=18|91|92|160..=165) {
+                #[cfg(windows)]
+                {
+                    self.pending_modifier = Some(key);
+                }
                 return;
             }
-            let new = Shortcut {
-                modifiers: win::modifiers(),
-                key,
-            };
-            if !new.valid() {
-                self.notice(
-                    l.t(
-                        "Виберіть комбінацію з Ctrl, Shift, Alt або клавішу F1–F11",
-                        "Choose a modified shortcut or F1–F11",
-                        "Выберите сочетание с Ctrl, Shift, Alt или клавишу F1–F11",
-                    ),
-                    true,
-                );
-                return;
-            }
-            let old = self.view.prefs.shortcut;
-            self.view.capturing = false;
-            if !win::bind(self.windows.main, Some(new)) {
-                self.view.prefs.shortcut = old;
-                self.bound = None;
-                self.notice(
-                    l.t(
-                        "Клавіші вже зайняті. Залишено попередню комбінацію",
-                        "Shortcut taken. Kept the previous one",
-                        "Клавиши уже заняты. Оставлена прежняя комбинация",
-                    ),
-                    true,
-                )
-            } else {
-                self.bound = Some(new);
-                self.view.prefs.shortcut = new;
-                self.view.conflict = false;
-                self.dismiss();
-                self.save();
-            }
-            self.rebind();
-            self.tray(false);
-            self.dirty = true;
+            self.accept_shortcut(key);
             return;
         }
         let picker = self.view.picker.is_some();

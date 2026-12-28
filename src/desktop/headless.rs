@@ -70,6 +70,8 @@ pub mod win {
     #[cfg(unix)]
     pub use easystt::portable::{CANCEL, Entry, HOTKEY, now};
     #[cfg(windows)]
+    pub use easystt::win::SECONDARY;
+    #[cfg(windows)]
     pub use easystt::win::{CANCEL, Entry, HOTKEY, load_history, now, save_history};
     #[cfg(unix)]
     thread_local! {static ROWS:RefCell<Vec<Entry>>=const{RefCell::new(Vec::new())};}
@@ -88,6 +90,8 @@ pub mod win {
         pub static TARGET:Cell<usize>=const{Cell::new(1)};
         pub static MODS:Cell<u32>=const{Cell::new(0)};
         pub static DOWN:Cell<bool>=const{Cell::new(true)};
+        #[cfg(windows)]
+        pub static MOUSE_DOWN:Cell<bool>=const{Cell::new(false)};
     }
     #[derive(PartialEq, Eq, Clone, Copy)]
     pub struct Destination(usize);
@@ -123,7 +127,11 @@ pub mod win {
     pub fn key_down(_: u32) -> bool {
         false
     }
-    pub fn held(_: Shortcut) -> bool {
+    pub fn held(_key: Shortcut) -> bool {
+        #[cfg(windows)]
+        if _key.mouse() {
+            return MOUSE_DOWN.get();
+        }
         DOWN.get()
     }
     pub fn modifiers() -> u32 {
@@ -137,6 +145,10 @@ pub mod win {
     }
     pub fn bind(_: HWND, k: Option<Shortcut>) -> bool {
         k.is_none_or(|k| k.key != 119)
+    }
+    #[cfg(windows)]
+    pub fn bind_secondary(hwnd: HWND, k: Option<Shortcut>) -> bool {
+        bind(hwnd, k)
     }
     pub fn cancel_binding(_: HWND, _: bool) {}
     pub fn autostart(_: bool) -> bool {
@@ -280,6 +292,136 @@ fn shortcut_rollback_pause_and_tray() {
     a.event(Event::Open);
     assert!(a.windows.visible());
 }
+#[cfg(windows)]
+#[test]
+fn keyboard_and_mouse_stay_independent_until_cleared() {
+    let mut a = test_app("dual");
+    a.view.prefs.setup = true;
+    a.windows.show();
+    a.navigate(Page::Recording);
+    a.rebind();
+    click(&mut a, Action::Bind);
+    a.key(5);
+    let mouse = Some(Shortcut {
+        modifiers: 0,
+        key: 5,
+    });
+    assert_eq!(a.bound, Some(Shortcut::default()));
+    assert_eq!(a.secondary, mouse);
+    assert_eq!(Prefs::read(&a.root).secondary, mouse);
+    click(&mut a, Action::Bind);
+    a.key(75);
+    let keyboard = Some(Shortcut {
+        modifiers: 0,
+        key: 75,
+    });
+    assert_eq!(a.bound, keyboard);
+    assert_eq!(a.secondary, mouse);
+    click(&mut a, Action::BindSecondary);
+    a.key(75);
+    assert_eq!(a.secondary, mouse);
+    assert_eq!(a.bound, keyboard);
+    click(&mut a, Action::BindSecondary);
+    a.key(119); // simulated conflict
+    assert_eq!(a.secondary, mouse);
+    assert_eq!(a.bound, keyboard);
+    click(&mut a, Action::BindSecondary);
+    a.key(27);
+    assert_eq!(a.secondary, mouse);
+    assert_eq!(a.bound, keyboard);
+    a.action(Action::Pause);
+    assert!(a.secondary.is_none() && a.bound.is_none());
+    a.action(Action::Pause);
+    assert_eq!(a.secondary, mouse);
+    assert_eq!(a.bound, keyboard);
+    click(&mut a, Action::ClearSecondary);
+    assert!(a.secondary.is_none() && Prefs::read(&a.root).secondary.is_none());
+    assert_eq!(a.bound, keyboard);
+}
+#[cfg(windows)]
+#[test]
+fn mouse_hold_tracks_its_own_release_and_modifiers() {
+    let mut a = test_app("mouse-hold");
+    a.view.prefs.setup = true;
+    a.view.prefs.live_typing = true;
+    a.navigate(Page::Recording);
+    a.action(Action::BindSecondary);
+    win::MODS.set(2);
+    a.key(6);
+    assert_eq!(
+        a.secondary,
+        Some(Shortcut {
+            key: 6,
+            modifiers: 2
+        })
+    );
+    session(&mut a);
+    a.session.as_mut().unwrap().held = a.secondary;
+    win::DOWN.set(false);
+    win::MOUSE_DOWN.set(true);
+    a.live_text("Привіт".into());
+    a.record_tick();
+    assert_eq!(win::TYPED.with_borrow(Clone::clone), "Привіт");
+    assert!(
+        !a.session
+            .as_ref()
+            .unwrap()
+            .control
+            .stop
+            .load(Ordering::Acquire)
+    );
+    win::MOUSE_DOWN.set(false);
+    win::DOWN.set(true);
+    a.record_tick();
+    assert!(
+        a.session
+            .as_ref()
+            .unwrap()
+            .control
+            .stop
+            .load(Ordering::Acquire)
+    );
+    win::MODS.set(0);
+    a.heard(Ok(phrase()));
+    assert_eq!(win::TYPED.with_borrow(Clone::clone), phrase().text);
+    a.action(Action::Bind);
+    a.key(163);
+    a.event(Event::KeyReleased(163));
+    assert_eq!(
+        a.bound,
+        Some(Shortcut {
+            key: 163,
+            modifiers: 0
+        })
+    );
+    assert_eq!(
+        a.secondary,
+        Some(Shortcut {
+            key: 6,
+            modifiers: 2
+        })
+    );
+}
+#[cfg(windows)]
+#[test]
+fn tray_open_can_be_repeated_without_toggling_or_disabling_bindings() {
+    let mut a = test_app("tray-reopen");
+    a.view.prefs.setup = true;
+    a.view.prefs.secondary = Some(Shortcut {
+        key: 4,
+        modifiers: 0,
+    });
+    a.navigate(Page::Recording);
+    for _ in 0..5 {
+        a.event(Event::Open);
+        assert!(a.windows.visible() && !a.exit);
+        a.event(Event::Restored);
+        a.event(Event::Open);
+        assert!(a.windows.visible() && !a.exit);
+        a.event(Event::Close);
+        assert!(!a.windows.visible() && !a.exit);
+    }
+}
 fn session(a: &mut App) {
     a.view.prefs.setup = true;
     a.navigate(Page::Home);
@@ -288,7 +430,7 @@ fn session(a: &mut App) {
         control: Default::default(),
         target: win::Destination::now(),
         monitor: win::foreground(),
-        held: false,
+        held: None,
         live: a.view.prefs.live_typing.then(LiveInput::default),
         internal: false,
         started: Instant::now(),
@@ -330,7 +472,7 @@ fn hold_streams_once_and_only_finishes_after_modifier_release() {
     a.view.prefs.history = true;
     a.view.prefs.output = Output::Both;
     session(&mut a);
-    a.session.as_mut().unwrap().held = true;
+    a.session.as_mut().unwrap().held = Some(Shortcut::default());
     win::MODS.set(6);
     win::TYPED.with_borrow_mut(|text| text.push_str("До. "));
     a.live_text("Привіт".into());

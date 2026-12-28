@@ -26,6 +26,9 @@ use windows_sys::Win32::{
 };
 const TRAY: u32 = WM_APP + 10;
 const REOPEN: u32 = WM_APP + 11;
+const TRAY_ACTION: u32 = WM_APP + 12;
+const TRAY_RETRY: usize = 2;
+const KEY_SELECT: u32 = NIN_SELECT | 1;
 const CLASS: &str = "EasySTT.Desktop.1";
 const FRAME: WINDOW_STYLE =
     WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
@@ -34,6 +37,8 @@ thread_local! {
     static QUEUE:RefCell<VecDeque<Event>>=const{RefCell::new(VecDeque::new())};
     static BITMAP:RefCell<Option<Canvas>>=const{RefCell::new(None)};
     static TASKBAR:Cell<u32>=const{Cell::new(0)};
+    static MODERN_TRAY:Cell<bool>=const{Cell::new(false)};
+    static TRAY_PENDING:Cell<bool>=const{Cell::new(false)};
     static POINTER:Cell<bool>=const{Cell::new(false)};
     static TRANSCRIPT:Cell<HWND>=const{Cell::new(null_mut())};
     static TRANSCRIPT_DARK:Cell<bool>=const{Cell::new(false)};
@@ -43,6 +48,15 @@ pub fn next() -> Option<Event> {
 }
 fn post(e: Event) {
     QUEUE.with(|q| q.borrow_mut().push_back(e))
+}
+// A synchronous shell callback can run inside GetMessageW without returning
+// to our event loop. Post a real message so a single click wakes an idle app.
+fn queue_tray(hwnd: HWND, event: u32) {
+    if !TRAY_PENDING.replace(true)
+        && unsafe { PostMessageW(hwnd, TRAY_ACTION, event as WPARAM, 0) } == 0
+    {
+        TRAY_PENDING.set(false);
+    }
 }
 fn cursor(hand: bool) {
     POINTER.set(hand);
@@ -126,10 +140,23 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 (lp >> 16) as i16 as i32,
                 msg == WM_LBUTTONUP,
             )),
+            WM_RBUTTONUP => post(Event::Key(2)),
+            WM_MBUTTONUP => post(Event::Key(4)),
+            WM_XBUTTONDOWN => return 1,
+            WM_XBUTTONUP => {
+                let button = (wp >> 16) as u16;
+                if matches!(button, 1 | 2) {
+                    post(Event::Key(4 + u32::from(button)));
+                }
+                return 1;
+            }
             WM_MOUSEWHEEL => post(Event::Wheel((wp >> 16) as i16)),
             WM_HOTKEY => post(Event::Hotkey(wp as i32)),
             WM_SYSKEYDOWN if wp == 0x73 => return DefWindowProcW(hwnd, msg, wp, lp),
-            WM_KEYDOWN | WM_SYSKEYDOWN if (lp & (1 << 30)) == 0 => post(Event::Key(wp as u32)),
+            WM_KEYDOWN | WM_SYSKEYDOWN if (lp & (1 << 30)) == 0 => {
+                post(Event::Key(physical_key(wp, lp)))
+            }
+            WM_KEYUP | WM_SYSKEYUP => post(Event::KeyReleased(physical_key(wp, lp))),
             WM_CHAR => {
                 if let Some(ch) = char::from_u32(wp as u32) {
                     post(Event::Char(ch))
@@ -147,18 +174,57 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 GetWindowRect(hwnd, &mut rect);
                 post(Event::Resize(GetDpiForWindow(hwnd), rect.left, rect.top));
             }
-            WM_TIMER => post(Event::Tick),
-            TRAY => match lp as u32 {
-                WM_LBUTTONUP | WM_LBUTTONDBLCLK | NIN_BALLOONUSERCLICK => post(Event::Open),
-                WM_RBUTTONUP | WM_CONTEXTMENU => post(Event::Tray),
-                _ => (),
-            },
+            WM_TIMER if wp == TRAY_RETRY => post(Event::Restored),
+            WM_TIMER if wp == 1 => post(Event::Tick),
+            WM_TIMER if matches!(wp as i32, easystt::win::HOTKEY | easystt::win::SECONDARY) => {
+                if easystt::win::poll_shortcut(hwnd, wp as i32) {
+                    post(Event::Hotkey(wp as i32));
+                }
+            }
+            TRAY => {
+                // In version 4 the upper word contains the icon ID.
+                match lp as u16 as u32 {
+                    NIN_SELECT | KEY_SELECT | NIN_BALLOONUSERCLICK | WM_LBUTTONUP
+                    | WM_LBUTTONDBLCLK => {
+                        queue_tray(hwnd, REOPEN);
+                    }
+                    WM_CONTEXTMENU => queue_tray(hwnd, TRAY),
+                    WM_RBUTTONUP if !MODERN_TRAY.get() => queue_tray(hwnd, TRAY),
+                    _ => {}
+                }
+            }
+            TRAY_ACTION => {
+                TRAY_PENDING.set(false);
+                if wp as u32 == REOPEN {
+                    post(Event::Open)
+                } else {
+                    post(Event::Tray)
+                }
+            }
             REOPEN => post(Event::Open),
-            n if n != 0 && n == TASKBAR.get() => post(Event::Restored),
+            n if n != 0 && n == TASKBAR.get() => {
+                post(Event::Restored);
+                PostMessageW(hwnd, WM_NULL, 0, 0);
+            }
             _ => return DefWindowProcW(hwnd, msg, wp, lp),
         }
     }
     0
+}
+fn physical_key(wp: WPARAM, lp: LPARAM) -> u32 {
+    let extended = ((lp >> 24) & 1) as u32;
+    match wp as u32 {
+        16 => {
+            if ((lp >> 16) & 255) == 0x36 {
+                161
+            } else {
+                160
+            }
+        }
+        17 => 162 + extended,
+        18 => 164 + extended,
+        other => other,
+    }
 }
 pub fn dispatch() -> bool {
     let mut msg = MSG::default();
@@ -194,6 +260,7 @@ pub struct Windows {
     scale: f32,
     pub hits: Vec<Hit>,
     tray: bool,
+    tray_label: String,
     timer: u32,
     pub hud_visible: bool,
     transcript: Option<TranscriptField>,
@@ -210,6 +277,11 @@ impl Windows {
                 for _ in 0..15 {
                     let other = FindWindowW(wide(CLASS).as_ptr(), null());
                     if !other.is_null() {
+                        let mut pid = 0;
+                        GetWindowThreadProcessId(other, &mut pid);
+                        if pid != 0 {
+                            AllowSetForegroundWindow(pid);
+                        }
                         PostMessageW(other, REOPEN, 0, 0);
                         break;
                     }
@@ -287,6 +359,7 @@ impl Windows {
                 hits: vec![],
                 timer: 0,
                 tray: false,
+                tray_label: String::new(),
                 hud_visible: false,
                 transcript: None,
             };
@@ -333,8 +406,16 @@ impl Windows {
     }
     pub fn show(&self) {
         unsafe {
-            ShowWindow(self.main, SW_RESTORE);
-            SetForegroundWindow(self.main);
+            if IsIconic(self.main) != 0 {
+                ShowWindow(self.main, SW_RESTORE);
+            } else if IsWindowVisible(self.main) == 0 {
+                ShowWindow(self.main, SW_SHOW);
+            }
+            if GetForegroundWindow() != self.main {
+                BringWindowToTop(self.main);
+                SetForegroundWindow(self.main);
+            }
+            InvalidateRect(self.main, null(), 0);
         }
     }
     pub fn hide(&self) {
@@ -422,15 +503,28 @@ impl Windows {
         }
     }
     pub fn tray(&mut self, label: &str, restore: bool) {
+        if self.tray && !restore && label == self.tray_label {
+            return;
+        }
         let mut data = self.tray_data();
+        data.uFlags |= NIF_SHOWTIP;
         copy_str(&mut data.szTip, label);
         unsafe {
-            if restore {
-                self.tray = false
+            let updated = self.tray && !restore && Shell_NotifyIconW(NIM_MODIFY, &data) != 0;
+            if !updated {
+                self.tray = Shell_NotifyIconW(NIM_ADD, &data) != 0
+                    || Shell_NotifyIconW(NIM_MODIFY, &data) != 0;
+                if self.tray {
+                    data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
+                    MODERN_TRAY.set(Shell_NotifyIconW(NIM_SETVERSION, &data) != 0);
+                }
             }
-            self.tray = Shell_NotifyIconW(if self.tray { NIM_MODIFY } else { NIM_ADD }, &data) != 0;
-            if !self.tray {
-                self.tray = Shell_NotifyIconW(NIM_MODIFY, &data) != 0
+            if self.tray {
+                KillTimer(self.main, TRAY_RETRY);
+                label.clone_into(&mut self.tray_label);
+            } else {
+                // Explorer can still be starting when TaskbarCreated arrives.
+                SetTimer(self.main, TRAY_RETRY, 1500, None);
             }
         }
     }
@@ -478,6 +572,9 @@ impl Windows {
             );
             DestroyMenu(menu);
             PostMessageW(self.main, WM_NULL, 0, 0);
+            if anchor.is_none() && id <= 0 {
+                Shell_NotifyIconW(NIM_SETFOCUS, &self.tray_data());
+            }
             if id <= 0 { None } else { Some(id as usize - 1) }
         }
     }
@@ -610,6 +707,7 @@ impl Drop for Windows {
     fn drop(&mut self) {
         self.transcript = None;
         unsafe {
+            KillTimer(self.main, TRAY_RETRY);
             Shell_NotifyIconW(NIM_DELETE, &self.tray_data());
             DestroyWindow(self.hud);
             DestroyWindow(self.main);

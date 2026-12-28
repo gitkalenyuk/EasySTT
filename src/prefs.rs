@@ -99,7 +99,29 @@ impl Default for Shortcut {
     }
 }
 impl Shortcut {
+    pub fn mouse(self) -> bool {
+        matches!(self.key, 1 | 2 | 4..=6)
+    }
+    pub fn modifier_bit(self) -> u32 {
+        match self.key {
+            16 | 160 | 161 => 4,
+            17 | 162 | 163 => 2,
+            18 | 164 | 165 => 1,
+            91 | 92 => 8,
+            _ => 0,
+        }
+    }
     pub fn valid(self) -> bool {
+        if cfg!(windows) {
+            // Windows supplies a virtual key for ordinary, keypad, OEM,
+            // multimedia and driver-mapped buttons. Esc remains the cancel key.
+            return self.modifiers <= 15
+                && (self.mouse() || (8..=254).contains(&self.key))
+                && !matches!(self.key, 27 | 0xe5 | 0xe7)
+                && !(self.modifiers == 3 && self.key == 46)
+                && !(self.modifiers == 1 && self.key == 115)
+                && self.modifiers & self.modifier_bit() == 0;
+        }
         if self.modifiers > 15 || self.modifiers == 0 && !matches!(self.key,112..=122|124..=135) {
             return false;
         }
@@ -124,19 +146,67 @@ impl Shortcut {
             }
         }
         keys.push(match self.key {
+            1 => l.t("Ліва кнопка", "Left mouse", "Левая кнопка").into(),
+            2 => l.t("Права кнопка", "Right mouse", "Правая кнопка").into(),
+            4 => l.t("Коліщатко", "Middle mouse", "Колёсико").into(),
+            5 => l.t("Миша 4", "Mouse 4", "Мышь 4").into(),
+            6 => l.t("Миша 5", "Mouse 5", "Мышь 5").into(),
+            8 => "Backspace".into(),
+            9 => "Tab".into(),
+            13 => "Enter".into(),
+            16 => "Shift".into(),
+            17 => "Ctrl".into(),
+            18 => "Alt".into(),
+            19 => "Pause".into(),
+            20 => "Caps Lock".into(),
             32 => l.t("Пробіл", "Space", "Пробел").into(),
             33 => "PgUp".into(),
             34 => "PgDn".into(),
             35 => "End".into(),
             36 => "Home".into(),
             37..=40 => ["←", "↑", "→", "↓"][self.key as usize - 37].into(),
+            44 => "PrtSc".into(),
             45 => "Ins".into(),
             46 => "Del".into(),
+            91 => "L Win".into(),
+            92 => "R Win".into(),
+            93 => "Menu".into(),
             96..=105 => format!("Num {}", self.key - 96),
+            106..=111 => format!(
+                "Num {}",
+                ["*", "+", ",", "−", ".", "/"][self.key as usize - 106]
+            ),
             112..=135 => format!("F{}", self.key - 111),
+            144 => "Num Lock".into(),
+            145 => "Scroll Lock".into(),
+            160..=165 => ["L Shift", "R Shift", "L Ctrl", "R Ctrl", "L Alt", "R Alt"]
+                [self.key as usize - 160]
+                .into(),
+            166..=183 => [
+                "Back",
+                "Forward",
+                "Refresh",
+                "Stop",
+                "Search",
+                "Favorites",
+                "Browser",
+                "Mute",
+                "Vol −",
+                "Vol +",
+                "Next",
+                "Previous",
+                "Stop media",
+                "Play / Pause",
+                "Mail",
+                "Media",
+                "App 1",
+                "App 2",
+            ][self.key as usize - 166]
+                .into(),
             186..=192 => [";", "=", ",", "-", ".", "/", "ˋ"][self.key as usize - 186].into(),
             219..=222 => ["[", "\\", "]", "'"][self.key as usize - 219].into(),
-            ch => char::from_u32(ch).unwrap_or('?').to_string(),
+            ch @ (48..=57 | 65..=90) => char::from_u32(ch).unwrap_or('?').to_string(),
+            ch => format!("VK {ch:02X}"),
         });
         keys
     }
@@ -148,6 +218,8 @@ pub struct Prefs {
     pub locale: Locale,
     pub theme: Theme,
     pub shortcut: Shortcut,
+    #[cfg(windows)]
+    pub secondary: Option<Shortcut>,
     pub mode: Mode,
     pub output: Output,
     pub live_typing: bool,
@@ -171,6 +243,8 @@ impl Default for Prefs {
             locale: Locale::Uk,
             theme: Theme::System,
             shortcut: Shortcut::default(),
+            #[cfg(windows)]
+            secondary: None,
             mode: Mode::Hold,
             output: Output::Type,
             live_typing: false,
@@ -191,8 +265,15 @@ impl Default for Prefs {
 }
 impl Prefs {
     pub fn sanitize(&mut self) {
-        if !self.shortcut.valid() {
+        if !self.shortcut.valid() || self.shortcut.mouse() {
             self.shortcut = Shortcut::default()
+        }
+        #[cfg(windows)]
+        if self
+            .secondary
+            .is_some_and(|s| !s.valid() || s == self.shortcut)
+        {
+            self.secondary = None;
         }
         if catalog::pack_for(&self.language, &[]).is_none() {
             self.language = "uk".into()
@@ -300,7 +381,7 @@ mod tests {
             "Ctrl + Shift + Пробіл"
         );
         assert!(p.shortcut.valid());
-        for (m, k) in [(0, 65), (0, 32), (2, 123), (3, 46), (1, 115), (65, 46)] {
+        for (m, k) in [(0, 0), (0, 27), (3, 46), (1, 115), (65, 46)] {
             assert!(
                 !Shortcut {
                     modifiers: m,
@@ -308,6 +389,12 @@ mod tests {
                 }
                 .valid()
             )
+        }
+        #[cfg(windows)]
+        for key in [
+            1, 2, 4, 5, 6, 8, 9, 13, 16, 19, 20, 32, 65, 123, 135, 162, 165, 176, 179, 226,
+        ] {
+            assert!(Shortcut { key, modifiers: 0 }.valid());
         }
     }
     #[test]

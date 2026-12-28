@@ -459,10 +459,15 @@ impl Ui<'_> {
         let p = self.p;
         let l = self.l;
         let v = self.v;
+        let row = if cfg!(windows) { 52.8 } else { 66. };
+        let first = 86. + row * 0.5;
+        let mode = 350. - row * 2.5;
+        let mic = 350. - row * 1.5;
+        let live = 350. - row * 0.5;
         self.card(L, 86., WIDTH, 264.);
         self.title_row(
             L + 20.,
-            119.,
+            first,
             Icon::Keyboard,
             l.t("Гарячі клавіші", "Shortcut", "Горячие клавиши"),
             if v.conflict {
@@ -479,18 +484,77 @@ impl Ui<'_> {
                 )
             },
         );
-        self.hotkey(598., 119., 273.);
-        self.sep(L + 20., 152., WIDTH - 40.);
+        self.hotkey(598., first, 273.);
+        self.sep(L + 20., 86. + row, WIDTH - 40.);
+        #[cfg(windows)]
+        {
+            let extra = v.prefs.secondary;
+            let capturing = v.capturing && v.capturing_secondary;
+            let y = first + row;
+            let hint = if v.secondary_conflict {
+                l.t(
+                    "Зайнято. Виберіть інше",
+                    "In use. Choose another",
+                    "Занято. Выберите другое",
+                )
+            } else if extra.is_some_and(|k| k.modifiers == 0 && matches!(k.key, 1 | 2)) {
+                l.t(
+                    "Утримуйте 0,45 с. Клік працює як завжди",
+                    "Hold 0.45 s. Normal clicks still work",
+                    "Удерживайте 0,45 с. Клик работает как обычно",
+                )
+            } else {
+                l.t(
+                    "Кнопка миші або ще одна клавіша",
+                    "Mouse button or another key",
+                    "Кнопка мыши или ещё одна клавиша",
+                )
+            };
+            self.title_row(
+                L + 20.,
+                y,
+                Icon::Mouse,
+                l.t("Друга комбінація", "Second shortcut", "Вторая комбинация"),
+                hint,
+            );
+            let label = if capturing {
+                l.t("Натисніть кнопку…", "Press a button…", "Нажмите кнопку…")
+                    .to_owned()
+            } else if let Some(key) = extra {
+                key.names(l).join(" + ")
+            } else {
+                l.t("Призначити", "Assign", "Назначить").to_owned()
+            };
+            let clear = extra.is_some() && !capturing;
+            self.btn(
+                598.,
+                y - 19.,
+                if clear { 226. } else { 273. },
+                38.,
+                &label,
+                if extra.is_none() && !capturing {
+                    Some(Icon::Plus)
+                } else {
+                    None
+                },
+                capturing,
+                Action::BindSecondary,
+            );
+            if clear {
+                self.mini(852., y, Icon::Close, Action::ClearSecondary);
+            }
+            self.sep(L + 20., 86. + 2. * row, WIDTH - 40.);
+        }
         self.title_row(
             L + 20.,
-            185.,
+            mode,
             Icon::Mic,
             l.t("Режим запису", "Recording mode", "Режим записи"),
             "",
         );
         self.segments(
             544.,
-            166.,
+            mode - 19.,
             327.,
             &[
                 (
@@ -505,20 +569,20 @@ impl Ui<'_> {
                 ),
             ],
         );
-        self.sep(L + 20., 218., WIDTH - 40.);
+        self.sep(L + 20., 350. - row * 2., WIDTH - 40.);
         self.title_row(
             L + 20.,
-            251.,
+            mic,
             Icon::Speaker,
             l.t("Мікрофон", "Microphone", "Микрофон"),
             "",
         );
-        self.select(538., 232., 333., v.mic(), Action::Microphone);
-        self.sep(L + 20., 284., WIDTH - 40.);
+        self.select(538., mic - 19., 333., v.mic(), Action::Microphone);
+        self.sep(L + 20., 350. - row, WIDTH - 40.);
         let can_type = v.prefs.output.types();
         self.title_row(
             L + 20.,
-            317.,
+            live,
             Icon::File,
             l.t(
                 "Вводити під час диктування",
@@ -546,10 +610,10 @@ impl Ui<'_> {
             },
         );
         if can_type {
-            self.toggle(829., 317., v.prefs.live_typing, Action::LiveTyping);
+            self.toggle(829., live, v.prefs.live_typing, Action::LiveTyping);
         } else {
-            self.g.rect(829., 306., 40., 22., 11., p.line);
-            self.g.dot(840., 317., 8., p.panel, 255);
+            self.g.rect(829., live - 11., 40., 22., 11., p.line);
+            self.g.dot(840., live, 8., p.panel, 255);
         }
         self.text(
             L + 1.,

@@ -28,6 +28,9 @@ pub fn wide(s: &str) -> Vec<u16> {
 }
 pub const HOTKEY: i32 = 1744;
 pub const CANCEL: i32 = 1745;
+pub const SECONDARY: i32 = 1746;
+mod shortcuts;
+pub use shortcuts::{bind, bind_secondary, held, poll_shortcut};
 pub fn foreground() -> HWND {
     unsafe { GetForegroundWindow() }
 }
@@ -49,19 +52,6 @@ pub fn modifiers() -> u32 {
         }
     }
     m
-}
-pub fn held(hotkey: Shortcut) -> bool {
-    key_down(hotkey.key) && (modifiers() & hotkey.modifiers) == hotkey.modifiers
-}
-pub fn bind(hwnd: HWND, chord: Option<Shortcut>) -> bool {
-    // SAFETY: only called on the thread that owns the window. MOD_NOREPEAT
-    // prevents auto-repeat from toggling a recording on and off.
-    unsafe {
-        UnregisterHotKey(hwnd, HOTKEY);
-        chord.is_none_or(|k| {
-            k.valid() && RegisterHotKey(hwnd, HOTKEY, k.modifiers | MOD_NOREPEAT, k.key) != 0
-        })
-    }
 }
 pub fn cancel_binding(hwnd: HWND, enable: bool) {
     unsafe {

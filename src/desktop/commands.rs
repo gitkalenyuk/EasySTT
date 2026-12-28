@@ -130,6 +130,11 @@ impl App {
             }
             Action::Bind => {
                 self.view.capturing = !self.view.capturing;
+                self.view.capturing_secondary = false;
+                #[cfg(windows)]
+                {
+                    self.pending_modifier = None;
+                }
                 if self.view.capturing {
                     self.notice(
                         l.t(
@@ -140,6 +145,26 @@ impl App {
                         false,
                     )
                 }
+            }
+            #[cfg(windows)]
+            Action::BindSecondary => {
+                self.view.capturing = true;
+                self.view.capturing_secondary = true;
+                self.pending_modifier = None;
+                self.notice(
+                    l.t(
+                        "Натисніть кнопку миші у вікні або клавішу. Esc для скасування.",
+                        "Press a mouse button in this window or a key. Esc cancels.",
+                        "Нажмите кнопку мыши в окне или клавишу. Esc для отмены.",
+                    ),
+                    false,
+                );
+            }
+            #[cfg(windows)]
+            Action::ClearSecondary => {
+                self.view.prefs.secondary = None;
+                self.view.capturing_secondary = false;
+                persist = true;
             }
             Action::Mode(m) => {
                 self.view.prefs.mode = m;
@@ -216,7 +241,7 @@ impl App {
                 }
                 self.notice(l.t("Скасування…", "Canceling…", "Отмена…"), false)
             }
-            Action::Test => self.begin(true, false),
+            Action::Test => self.begin(true, None),
             Action::Stop => {
                 if self.view.status == Status::Processing {
                     self.cancel_recording()

@@ -1,6 +1,10 @@
 //! Manual GitHub Actions acceptance check. Never touch a local desktop.
 //! Two processes exercise the same Windows input API as the released app.
 #[cfg(windows)]
+#[path = "windows_input/shell.rs"]
+mod shell;
+
+#[cfg(windows)]
 fn main() {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     assert_eq!(
@@ -234,6 +238,7 @@ mod fixture {
             Some("chrome") => browser(),
             Some(hwnd) => type_into(hwnd.parse::<usize>().unwrap() as HWND, false),
             None => {
+                super::shell::check();
                 standard_edit();
                 let browser_ok = Command::new(std::env::current_exe().unwrap())
                     .arg("chrome")

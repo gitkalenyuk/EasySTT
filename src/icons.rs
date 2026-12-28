@@ -14,6 +14,7 @@ pub enum Icon {
     History,
     Settings,
     Keyboard,
+    Mouse,
     Arrow,
     Back,
     Down,
@@ -149,6 +150,10 @@ pub fn icon(g: &mut Canvas, id: Icon, x: f32, y: f32, size: f32, c: Ink) {
                 })
                 .collect();
             path(g, &p)
+        }
+        Mouse => {
+            rect(g, 5., 1.8, 14., 20.4, 7.);
+            g.line(12., 6., 12., 10., 1.8, c);
         }
         Keyboard => {
             rect(g, 1.6, 4.7, 20.8, 14.6, 2.8);
