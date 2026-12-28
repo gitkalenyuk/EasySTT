@@ -86,7 +86,16 @@ mod fixture {
         wait_for(|| win::held(shortcut));
         println!("Shortcut down, browser={browser}");
         for (i, part) in [FIRST, SECOND].into_iter().enumerate() {
-            assert_eq!(dest.type_live(part, shortcut.modifiers), Insertion::Sent);
+            let inserted = dest.type_live(part, shortcut.modifiers);
+            if inserted != Insertion::Sent {
+                let error = unsafe { windows_sys::Win32::Foundation::GetLastError() };
+                eprintln!(
+                    "Windows error {error}, focus unchanged={}, mods={}",
+                    Some(dest) == Destination::now(),
+                    win::modifiers()
+                );
+            }
+            assert_eq!(inserted, Insertion::Sent);
             if browser {
                 wait_for(|| value(window).contains(&format!("{MARK} {}", i + 1)));
             }
@@ -145,7 +154,13 @@ mod fixture {
                     assert!(status.success());
                     break;
                 }
-                pause();
+                MsgWaitForMultipleObjectsEx(
+                    0,
+                    std::ptr::null(),
+                    25,
+                    QS_ALLINPUT,
+                    MWMO_INPUTAVAILABLE,
+                );
             }
             assert_eq!(seen, [true; 2]);
             assert_eq!(value(hwnd), format!("До. {SENTENCE} Після."));
@@ -202,16 +217,30 @@ mod fixture {
         unsafe {
             PostMessageW(window, WM_CLOSE, 0, 0);
         }
-        let _ = child.wait();
+        let started = Instant::now();
+        while child.try_wait().unwrap().is_none() {
+            if started.elapsed().as_secs() >= 5 {
+                let _ = child.kill();
+                break;
+            }
+            pause();
+        }
         println!("Chrome textarea passed. Both updates arrived before release.");
     }
 
     pub fn run() {
-        if let Some(hwnd) = std::env::args().nth(1) {
-            type_into(hwnd.parse::<usize>().unwrap() as HWND, false);
-        } else {
-            standard_edit();
-            browser();
+        match std::env::args().nth(1).as_deref() {
+            Some("chrome") => browser(),
+            Some(hwnd) => type_into(hwnd.parse::<usize>().unwrap() as HWND, false),
+            None => {
+                let browser_ok = Command::new(std::env::current_exe().unwrap())
+                    .arg("chrome")
+                    .status()
+                    .unwrap()
+                    .success();
+                standard_edit();
+                assert!(browser_ok, "Browser field failed");
+            }
         }
     }
 }
