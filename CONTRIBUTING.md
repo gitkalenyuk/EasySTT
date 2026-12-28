@@ -29,6 +29,18 @@ Run [Build native desktops](.github/workflows/desktop.yml) manually for the desi
 
 For manual acceptance, grant microphone permission, select a device and test the shortcut in a plain editor. On macOS check both Accessibility permission states and the menu bar. On Linux check X11, the Wayland shortcut portal or `easystt --toggle`, the tray and the copy-only path. Then test cancellation, focus changes, lock/unlock of the keyring, login startup, and offline restart. Keep real microphone and desktop tests separate from CI.
 
+### Prepare a local release folder
+
+On Windows, with PowerShell 7 and GitHub CLI, check out the commit used for a successful all-platform run. Build the Windows EXE using `./tools/release.ps1 -Versioned -WithSpeech` once the test fixtures are ready. Download the corresponding artifacts into a new directory and stage the packages for review.
+
+```powershell
+gh run download <run-id> --name Linux-x86_64 --dir target/artifacts/Linux-x86_64
+gh run download <run-id> --name macOS-universal --dir target/artifacts/macOS-universal
+./tools/collect-release.ps1 -Artifacts target/artifacts
+```
+
+The script checks each package against the digest from its build, copies the licenses and writes `SHA256SUMS.txt` under `dist/v<version>`. Verify provenance and smoke-test before publishing. These commands do not upload any files.
+
 ## Checks without a live microphone
 
 Run any of the following from the root of the checkout. The release script runs formatting, Clippy, tests and a build. It checks the PE architecture, subsystem and version, then copies the executable and creates a SHA-256 file in `dist`. It never starts the desktop application or publishes a release.

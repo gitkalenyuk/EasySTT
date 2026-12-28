@@ -5,12 +5,13 @@ const strings = {
   uk: {
     ...Object.fromEntries(texts.map(el => [el.dataset.i, el.textContent])),
     title: document.title, sample:"Домовилися, зустрінемося завтра о десятій.", empty:"Тут з’явиться текст", listening:"Слухаю…",
-    processing:"Розпізнаю…", replay:"Повторити демо", stop:"Зупинити демо", styleLabel:"Вигляд індикатора"
+    processing:"Розпізнаю…", replay:"Повторити демо", stop:"Зупинити демо", styleLabel:"Вигляд індикатора",
+    download:"Завантажити для", guide:"README.md", apple:"uk-ua"
   },
   en: {
-    title:"EasySTT — local voice typing for Windows",skip:"Skip to content",navDemo:"How it works",navApp:"App",navFaq:"FAQ",edition:"For Windows 10 and 11",
+    title:"EasySTT — local voice typing for Windows, macOS and Linux",skip:"Skip to content",navDemo:"How it works",navApp:"App",navFaq:"FAQ",
     line1:"You speak.",line2:"EasySTT types.",lead:"Hold your shortcut, speak, then release. Your words appear at the cursor. Your audio stays on your computer.",
-    download:"Download for Windows",try:"Watch the demo",free:"Free",dictation:"Dictation",example:"Example",space:"Space",demoHeading:"From voice to text",
+    download:"Download for",try:"Watch the demo",free:"Free",dictation:"Dictation",example:"Example",space:"Space",demoHeading:"From voice to text",
     demoLead:"Pick an indicator and run the demo to see what happens while you talk and when you let go.",
     pulse:"Pulse",ribbon:"Ribbon",orbit:"Orbit",play:"Run the demo",hint:"The demo doesn’t use your microphone.",
     settings:"Make it yours",first:"Always in the tray",firstTxt:"Set it up once. After that, all you need is a shortcut.",
@@ -18,18 +19,23 @@ const strings = {
     third:"Shortcuts and clipboard",thirdTxt:"Hold to talk or press twice. Type into a field, copy to the clipboard, or both.",
     fourth:"Privacy",fourthTxt:"Audio is never saved. Text history is off by default.",
     faq:"Questions, answered",question:"Ask on GitHub",q1:"How do I get started?",
-    a1:"Save EasySTT.exe in a folder you want to keep. The wizard helps you choose languages, download the model, and check your microphone. Click a text field, hold Ctrl + Shift + Space, and speak. Release to type.",
+    a1:"Open the app and choose your languages. Download the models and test your microphone in the setup wizard. Place the cursor in a text field, hold Ctrl + Shift + Space, speak and release.",
     q2:"Do I need internet access?",a2:"Only to download the app and models. The shared English, Ukrainian, and Russian pack with its helpers is about 40 MB. Recognition runs locally on your CPU.",
     q3:"Which languages are supported?",a3:"The interface is available in English, Ukrainian, and Russian. Dictate in over 70 languages. Automatic mode chooses one language per recording from your list. For short phrases, try selecting it manually.",
     q4:"What if the text doesn’t appear?",a4:"Leave the cursor in the same field until recognition finishes. Some editors and apps running as administrator may reject simulated input. Choose Copy only and paste manually in those apps.",
-    q5:"Is there a Mac or Linux version?",a5:"The current release supports Windows 10 and 11 on x64. macOS and Linux builds are not available yet.",
-    q6:"How do I verify the download?",a6:"This first build has no digital signature. You can compare the SHA-256 checksum with the one in GitHub Releases. The repository includes source code and build instructions.",
-    bottom:"Give your fingers a break.",small:"One Windows EXE. No account needed.",powered:"Recognition by",sample:"Sounds good. See you tomorrow at ten.",empty:"Your words will appear here",listening:"Listening…",processing:"Transcribing…",replay:"Replay demo",stop:"Stop demo",styleLabel:"Indicator style"
+    q5:"What permissions do I need on my Mac?",a5:"Allow microphone access for dictation. For direct typing, give EasySTT Accessibility access in System Settings → Privacy & Security. You can also choose Copy only.",appleHelp:"How macOS verifies apps",
+    q7:"How do I set up Linux?",a7:"Install the DEB package on Ubuntu. On Wayland, allow Global Shortcuts through the portal or bind a system shortcut to easystt --toggle. Direct typing requires AT-SPI support in the editor. If there is no tray, minimize the window.",
+    q6:"How do I verify the download?",a6:"Compare your file’s SHA-256 checksum with the matching filename in SHA256SUMS.txt on GitHub. Source and build instructions are in the repository.",
+    getApp:"Download EasySTT",getFile:"Download",allBuilds:"All platforms",installGuide:"Installation guide",guide:"README.en.md",apple:"en-us",
+    winHint:"Open the single portable file. No installation required. The executable is unsigned.",
+    macHint:"Drag to Applications. This build is not notarized by Apple, so macOS may block it.",
+    linuxHint:"X11 recommended. Wayland shortcuts and typing depend on your desktop and editor.",
+    powered:"Recognition by",sample:"Sounds good. See you tomorrow at ten.",empty:"Your words will appear here",listening:"Listening…",processing:"Transcribing…",replay:"Replay demo",stop:"Stop demo",styleLabel:"Indicator style"
   },
   ru: {
-    title:"EasySTT — голосовой ввод для Windows",skip:"К содержанию",navDemo:"Как это работает",navApp:"Программа",navFaq:"Вопросы",edition:"Для Windows 10 и 11",
+    title:"EasySTT — голосовой ввод для Windows, macOS и Linux",skip:"К содержанию",navDemo:"Как это работает",navApp:"Программа",navFaq:"Вопросы",
     line1:"Вы говорите.",line2:"EasySTT печатает.",lead:"Зажмите клавиши, продиктуйте и отпустите. Текст появится там, где стоит курсор. Звук остаётся на вашем компьютере.",
-    download:"Скачать для Windows",try:"Посмотреть демо",free:"Бесплатно",dictation:"Диктовка",example:"Пример",space:"Пробел",demoHeading:"От голоса к тексту",
+    download:"Скачать для",try:"Посмотреть демо",free:"Бесплатно",dictation:"Диктовка",example:"Пример",space:"Пробел",demoHeading:"От голоса к тексту",
     demoLead:"Выберите индикатор и нажмите кнопку. Посмотрите, что происходит во время записи и после отпускания клавиш.",
     pulse:"Пульс",ribbon:"Волна",orbit:"Орбита",play:"Запустить демо",hint:"Демо работает без доступа к микрофону.",
     settings:"Настройте под себя",first:"Под рукой в трее",firstTxt:"Настройте один раз. Дальше достаточно нажать горячие клавиши.",
@@ -37,13 +43,18 @@ const strings = {
     third:"Клавиши и буфер обмена",thirdTxt:"Удерживайте клавиши или нажимайте дважды. Вставляйте текст или копируйте его.",
     fourth:"Приватность",fourthTxt:"Аудио не сохраняется. История текста по умолчанию отключена.",
     faq:"Частые вопросы",question:"Задать вопрос на GitHub",q1:"Как начать?",
-    a1:"Скачайте EasySTT.exe и сохраните в удобной папке. Мастер предложит выбрать язык, загрузить модель и проверить микрофон. Поставьте курсор в поле, зажмите Ctrl + Shift + Пробел и говорите. Отпустите клавиши для ввода текста.",
+    a1:"Откройте программу, выберите языки и скачайте модели. Проверьте микрофон в мастере настройки. Поставьте курсор в поле, зажмите Ctrl + Shift + Пробел и говорите. Отпустите клавиши для ввода текста.",
     q2:"Нужен ли интернет?",a2:"Только для скачивания программы и моделей. Общий пакет для украинского, английского и русского с дополнительными файлами занимает около 40 МБ. Распознавание выполняется локально на процессоре.",
     q3:"Какие языки поддерживаются?",a3:"Интерфейс доступен на украинском, английском и русском. Диктовать можно более чем на 70 языках. Автовыбор определяет один язык за запись из отмеченных вами. Для коротких фраз выберите язык вручную.",
     q4:"Что делать, если текст не вставился?",a4:"Оставьте курсор в том же поле до конца обработки. Приложения с повышенными правами и некоторые редакторы могут блокировать ввод. Выберите «Только копировать» и вставляйте текст вручную.",
-    q5:"Есть ли версии для macOS и Linux?",a5:"Сейчас доступна сборка для Windows 10 и 11 на x64. Версий для macOS и Linux пока нет.",
-    q6:"Как проверить происхождение программы?",a6:"У первой сборки нет цифровой подписи. В GitHub Releases опубликован файл SHA‑256. Исходный код и инструкции по сборке доступны в репозитории.",
-    bottom:"Дайте пальцам отдохнуть.",small:"Один EXE для Windows. Без учётной записи.",powered:"Распознавание от",sample:"Договорились, встретимся завтра в десять.",empty:"Здесь появится текст",listening:"Слушаю…",processing:"Распознаю…",replay:"Повторить демо",stop:"Остановить демо",styleLabel:"Стиль индикатора"
+    q5:"Какие разрешения нужны на Mac?",a5:"Дайте доступ к микрофону для диктовки. Для автоматического ввода откройте «Системные настройки» → «Конфиденциальность и безопасность» → «Универсальный доступ» и разрешите доступ EasySTT. Можно выбрать «Только копировать».",appleHelp:"Как macOS проверяет приложения",
+    q7:"Как настроить Linux?",a7:"На Ubuntu установите пакет DEB. В Wayland нужен портал Global Shortcuts. Если он недоступен, задайте системное сочетание клавиш для команды easystt --toggle. Прямой ввод требует поддержки AT-SPI в редакторе. Если трея нет, сверните окно.",
+    q6:"Как проверить загруженный файл?",a6:"Сравните контрольную сумму своего файла со значением для того же имени в SHA256SUMS.txt на GitHub. Исходный код и инструкция по сборке есть в репозитории.",
+    getApp:"Скачать EasySTT",getFile:"Скачать",allBuilds:"Все платформы",installGuide:"Инструкция по установке",guide:"README.ru.md",apple:"ru-ru",
+    winHint:"Один файл. Откройте без установки. Нет подписи издателя.",
+    macHint:"Перетащите в «Программы». Без нотариального заверения Apple, поэтому macOS может заблокировать запуск.",
+    linuxHint:"Рекомендуем X11. В Wayland поддержка горячих клавиш и ввода зависит от окружения.",
+    powered:"Распознавание от",sample:"Договорились, встретимся завтра в десять.",empty:"Здесь появится текст",listening:"Слушаю…",processing:"Распознаю…",replay:"Повторить демо",stop:"Остановить демо",styleLabel:"Стиль индикатора"
   }
 };
 let lang = "uk", style=0, started=null, frame=0, sampleState="empty";
@@ -62,10 +73,35 @@ function sample(state){
   $("simulate").querySelector("span").textContent=strings[lang][started!=null?"stop":state==="sample"?"replay":"play"];
   document.querySelector(".example").classList.toggle("recording",state==="listening");
 }
+function platform(){
+  const os=navigator.userAgentData?.platform || navigator.platform;
+  if(/Android|iPhone|iPad|iPod|CrOS/i.test(navigator.userAgent) || navigator.userAgentData?.mobile) return "";
+  if(/^Mac/i.test(os)) return navigator.maxTouchPoints>1?"":"macos";
+  if(/^Win/i.test(os)) return "windows";
+  if(/^Linux/i.test(os) && /x86_64|amd64/i.test(navigator.platform+" "+navigator.userAgent))return "linux";
+  return "";
+}
+function updateDownload(){
+  const current=platform(), button=$("get"), pkg=document.querySelector('[data-package="'+current+'"]');
+  $("guide").href="https://github.com/gitkalenyuk/EasySTT/blob/main/"+strings[lang].guide;
+  $("apple").href="https://support.apple.com/"+strings[lang].apple+"/102445";
+  if(!pkg){
+    button.href="#download";
+    button.querySelector("use").setAttribute("href","#down");
+    $("file-type").textContent="GPL-3.0+";
+    return;
+  }
+  button.href=pkg.href;
+  button.querySelector("use").setAttribute("href","#"+current);
+  const os=pkg.closest("article").querySelector("h3").textContent;
+  button.querySelector("span").textContent=strings[lang].download+" "+os;
+  $("file-type").textContent=pkg.dataset.kind+" · "+(current==="macos"?"Universal":"x64");
+}
 function setLanguage(code){
   lang=Object.hasOwn(strings,code)?code:"uk";$("lang").value=lang;
   document.documentElement.lang=lang;document.title=strings[lang].title;
   for(const node of texts)node.textContent=strings[lang][node.dataset.i];
+  updateDownload();
   document.querySelector(".styles").setAttribute("aria-label",strings[lang].styleLabel);
   document.querySelector('meta[name="description"]').content=strings[lang].lead;
   shot(features.find(item=>item.getAttribute("aria-pressed")==="true"));sample(sampleState);

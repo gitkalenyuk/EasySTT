@@ -37,7 +37,7 @@ fn main() {
     g.text(
         69.,
         436.,
-        "Голосове введення для Windows",
+        "Windows  ·  macOS  ·  Linux",
         32.,
         Regular,
         0x565b75,
