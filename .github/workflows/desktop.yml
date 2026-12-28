@@ -1,0 +1,48 @@
+name: Build native desktops
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Target platforms
+        type: choice
+        options: [all, linux, macos]
+        default: all
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: "${{ matrix.label }}"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: linux, label: Linux-x86_64, runner: ubuntu-22.04 }
+          - { system: macos, label: macOS-universal, runner: macos-15 }
+          - { system: macos, label: macOS-Intel-check, runner: macos-15-intel }
+    runs-on: "${{ matrix.runner }}"
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: never
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+      RUST_BACKTRACE: "1"
+    steps:
+      - name: Fetch the requested source revision
+        if: inputs.platform == 'all' || inputs.platform == matrix.system
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build, test and package
+        if: inputs.platform == 'all' || inputs.platform == matrix.system
+        shell: bash
+        run: bash tools/native-ci.sh "${{ matrix.label }}"
+      - name: Save verified packages and render checks
+        if: (inputs.platform == 'all' || inputs.platform == matrix.system) && success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: "${{ matrix.label }}"
+          path: dist/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
