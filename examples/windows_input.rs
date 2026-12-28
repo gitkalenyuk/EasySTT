@@ -32,9 +32,9 @@ mod fixture {
         UI::{Controls::EM_SETSEL, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
     };
     const MARK: &str = "EasySTT input fixture";
-    const FIRST: &str = "Слово";
-    const SECOND: &str = " за словом 🚀";
-    const SENTENCE: &str = "Слово за словом 🚀!";
+    const FIRST: &str = "Слово Test,";
+    const SECOND: &str = " за словом 123 🚀";
+    const SENTENCE: &str = "Слово Test, за словом 123 🚀!";
     fn pause() {
         sleep(Duration::from_millis(25))
     }
@@ -101,6 +101,7 @@ mod fixture {
             }
             sleep(Duration::from_millis(350));
             assert!(win::held(shortcut));
+            assert_eq!(win::modifiers(), shortcut.modifiers);
             assert_eq!(Destination::now(), Some(dest));
             println!("Fragment {} sent with Ctrl+Shift+Space still held", i + 1);
         }
@@ -233,12 +234,12 @@ mod fixture {
             Some("chrome") => browser(),
             Some(hwnd) => type_into(hwnd.parse::<usize>().unwrap() as HWND, false),
             None => {
+                standard_edit();
                 let browser_ok = Command::new(std::env::current_exe().unwrap())
                     .arg("chrome")
                     .status()
                     .unwrap()
                     .success();
-                standard_edit();
                 assert!(browser_ok, "Browser field failed");
             }
         }

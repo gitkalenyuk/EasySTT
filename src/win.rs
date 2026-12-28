@@ -129,8 +129,8 @@ impl Destination {
             }
         })
     }
-    // Send only printable text to the original focus. Never release or press
-    // the user's modifiers, synthesize Backspace, activate a window or paste.
+    // Send only printable text to the original focus. Never release the
+    // user's shortcut, synthesize Backspace, activate a window or paste.
     pub fn type_live(self, text: &str, allowed: u32) -> Insertion {
         if Self::now() != Some(self) || text.is_empty() || text.chars().any(char::is_control) {
             return Insertion::Failed;
@@ -174,6 +174,21 @@ impl Destination {
                 Insertion::Failed
             };
         }
+        // Blink discards ASCII (including spaces) with Ctrl alone. Deliver
+        // Unicode as AltGr text, keeping the real shortcut down throughout.
+        if mods & 2 != 0 && mods & 1 == 0 && self.chromium() {
+            let sent = encode_batches(text, |keys| {
+                if Self::now() != Some(self) || modifiers() != mods {
+                    return false;
+                }
+                send_altgr(keys)
+            });
+            return if sent {
+                Insertion::Sent
+            } else {
+                Insertion::Failed
+            };
+        }
         // Custom Unicode controls receive already translated characters.
         // Avoid key events that might be interpreted as application commands.
         for ch in text.chars() {
@@ -187,6 +202,12 @@ impl Destination {
             }
         }
         Insertion::Sent
+    }
+
+    fn chromium(self) -> bool {
+        let mut class = [0; 96];
+        let n = unsafe { GetClassNameW(self.window, class.as_mut_ptr(), class.len() as i32) };
+        String::from_utf16_lossy(&class[..n.max(0) as usize]).starts_with("Chrome_WidgetWin_")
     }
 
     fn message(self, id: u32, w: WPARAM, l: LPARAM) -> Option<usize> {
@@ -204,6 +225,38 @@ impl Destination {
         };
         (sent != 0).then_some(result)
     }
+}
+fn send_altgr(keys: &[INPUT]) -> bool {
+    let right_alt = |flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VK_RMENU,
+                dwFlags: KEYEVENTF_EXTENDEDKEY | flags,
+                ..Default::default()
+            },
+        },
+    };
+    let mut batch = Vec::with_capacity(keys.len() + 2);
+    batch.push(right_alt(0));
+    batch.extend_from_slice(keys);
+    batch.push(right_alt(KEYEVENTF_KEYUP));
+    // SendInput serializes the whole array without interleaving user input.
+    // On a partial write, balance only our injected Alt key and stop.
+    unsafe {
+        let n = SendInput(
+            batch.len() as u32,
+            batch.as_ptr(),
+            size_of::<INPUT>() as i32,
+        );
+        if n == batch.len() as u32 {
+            return true;
+        }
+        if n != 0 {
+            SendInput(1, &right_alt(KEYEVENTF_KEYUP), size_of::<INPUT>() as i32);
+        }
+    }
+    false
 }
 fn encode_batches(text: &str, mut send: impl FnMut(&[INPUT]) -> bool) -> bool {
     let units: Vec<_> = text
