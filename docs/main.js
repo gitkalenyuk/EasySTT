@@ -1,0 +1,168 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const texts = [...document.querySelectorAll("[data-i]")];
+const strings = {
+  uk: {
+    ...Object.fromEntries(texts.map(el => [el.dataset.i, el.textContent])),
+    title: document.title, sample:"Домовилися, зустрінемося завтра о десятій.", empty:"Тут з’явиться текст", listening:"Слухаю…",
+    processing:"Розпізнаю…", replay:"Повторити демо", stop:"Зупинити демо", styleLabel:"Вигляд індикатора"
+  },
+  en: {
+    title:"EasySTT — local voice typing for Windows",skip:"Skip to content",navDemo:"How it works",navApp:"App",navFaq:"FAQ",edition:"For Windows 10 and 11",
+    line1:"You speak.",line2:"EasySTT types.",lead:"Hold your shortcut, speak, then release. Your words appear at the cursor. Your audio stays on your computer.",
+    download:"Download for Windows",try:"Watch the demo",free:"Free",dictation:"Dictation",example:"Example",space:"Space",demoHeading:"From voice to text",
+    demoLead:"Pick an indicator and run the demo to see what happens while you talk and when you let go.",
+    pulse:"Pulse",ribbon:"Ribbon",orbit:"Orbit",play:"Run the demo",hint:"The demo doesn’t use your microphone.",
+    settings:"Make it yours",first:"Always in the tray",firstTxt:"Set it up once. After that, all you need is a shortcut.",
+    second:"Dictation languages",secondTxt:"Pick a language or let TinyASR identify one for each recording.",
+    third:"Shortcuts and clipboard",thirdTxt:"Hold to talk or press twice. Type into a field, copy to the clipboard, or both.",
+    fourth:"Privacy",fourthTxt:"Audio is never saved. Text history is off by default.",
+    faq:"Questions, answered",question:"Ask on GitHub",q1:"How do I get started?",
+    a1:"Save EasySTT.exe in a folder you want to keep. The wizard helps you choose languages, download the model, and check your microphone. Click a text field, hold Ctrl + Shift + Space, and speak. Release to type.",
+    q2:"Do I need internet access?",a2:"Only to download the app and models. The shared English, Ukrainian, and Russian pack with its helpers is about 40 MB. Recognition runs locally on your CPU.",
+    q3:"Which languages are supported?",a3:"The interface is available in English, Ukrainian, and Russian. Dictate in over 70 languages. Automatic mode chooses one language per recording from your list. For short phrases, try selecting it manually.",
+    q4:"What if the text doesn’t appear?",a4:"Leave the cursor in the same field until recognition finishes. Some editors and apps running as administrator may reject simulated input. Choose Copy only and paste manually in those apps.",
+    q5:"Is there a Mac or Linux version?",a5:"The current release supports Windows 10 and 11 on x64. macOS and Linux builds are not available yet.",
+    q6:"How do I verify the download?",a6:"This first build has no digital signature. You can compare the SHA-256 checksum with the one in GitHub Releases. The repository includes source code and build instructions.",
+    bottom:"Give your fingers a break.",small:"One Windows EXE. No account needed.",powered:"Recognition by",sample:"Sounds good. See you tomorrow at ten.",empty:"Your words will appear here",listening:"Listening…",processing:"Transcribing…",replay:"Replay demo",stop:"Stop demo",styleLabel:"Indicator style"
+  },
+  ru: {
+    title:"EasySTT — голосовой ввод для Windows",skip:"К содержанию",navDemo:"Как это работает",navApp:"Программа",navFaq:"Вопросы",edition:"Для Windows 10 и 11",
+    line1:"Вы говорите.",line2:"EasySTT печатает.",lead:"Зажмите клавиши, продиктуйте и отпустите. Текст появится там, где стоит курсор. Звук остаётся на вашем компьютере.",
+    download:"Скачать для Windows",try:"Посмотреть демо",free:"Бесплатно",dictation:"Диктовка",example:"Пример",space:"Пробел",demoHeading:"От голоса к тексту",
+    demoLead:"Выберите индикатор и нажмите кнопку. Посмотрите, что происходит во время записи и после отпускания клавиш.",
+    pulse:"Пульс",ribbon:"Волна",orbit:"Орбита",play:"Запустить демо",hint:"Демо работает без доступа к микрофону.",
+    settings:"Настройте под себя",first:"Под рукой в трее",firstTxt:"Настройте один раз. Дальше достаточно нажать горячие клавиши.",
+    second:"Языки диктовки",secondTxt:"Выбирайте вручную или позвольте TinyASR определять язык каждой записи.",
+    third:"Клавиши и буфер обмена",thirdTxt:"Удерживайте клавиши или нажимайте дважды. Вставляйте текст или копируйте его.",
+    fourth:"Приватность",fourthTxt:"Аудио не сохраняется. История текста по умолчанию отключена.",
+    faq:"Частые вопросы",question:"Задать вопрос на GitHub",q1:"Как начать?",
+    a1:"Скачайте EasySTT.exe и сохраните в удобной папке. Мастер предложит выбрать язык, загрузить модель и проверить микрофон. Поставьте курсор в поле, зажмите Ctrl + Shift + Пробел и говорите. Отпустите клавиши для ввода текста.",
+    q2:"Нужен ли интернет?",a2:"Только для скачивания программы и моделей. Общий пакет для украинского, английского и русского с дополнительными файлами занимает около 40 МБ. Распознавание выполняется локально на процессоре.",
+    q3:"Какие языки поддерживаются?",a3:"Интерфейс доступен на украинском, английском и русском. Диктовать можно более чем на 70 языках. Автовыбор определяет один язык за запись из отмеченных вами. Для коротких фраз выберите язык вручную.",
+    q4:"Что делать, если текст не вставился?",a4:"Оставьте курсор в том же поле до конца обработки. Приложения с повышенными правами и некоторые редакторы могут блокировать ввод. Выберите «Только копировать» и вставляйте текст вручную.",
+    q5:"Есть ли версии для macOS и Linux?",a5:"Сейчас доступна сборка для Windows 10 и 11 на x64. Версий для macOS и Linux пока нет.",
+    q6:"Как проверить происхождение программы?",a6:"У первой сборки нет цифровой подписи. В GitHub Releases опубликован файл SHA‑256. Исходный код и инструкции по сборке доступны в репозитории.",
+    bottom:"Дайте пальцам отдохнуть.",small:"Один EXE для Windows. Без учётной записи.",powered:"Распознавание от",sample:"Договорились, встретимся завтра в десять.",empty:"Здесь появится текст",listening:"Слушаю…",processing:"Распознаю…",replay:"Повторить демо",stop:"Остановить демо",styleLabel:"Стиль индикатора"
+  }
+};
+let lang = "uk", style=0, started=null, frame=0, sampleState="empty";
+const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+const features=[...document.querySelectorAll("[data-shot]")];
+function shot(active){
+  for(const item of features)item.setAttribute("aria-pressed",String(item===active));
+  $("shot").src="assets/"+lang+"-"+active.dataset.shot+".png";
+  $("shot").alt="EasySTT · "+active.querySelector("strong").textContent;
+  $("which").textContent="0"+(features.indexOf(active)+1)+" / 04";
+}
+function sample(state){
+  sampleState=state;
+  $("typed").textContent=strings[lang][state];
+  $("typed").style.color=state==="sample"?"var(--ink)":"#6c718b";
+  $("simulate").querySelector("span").textContent=strings[lang][started!=null?"stop":state==="sample"?"replay":"play"];
+  document.querySelector(".example").classList.toggle("recording",state==="listening");
+}
+function setLanguage(code){
+  lang=Object.hasOwn(strings,code)?code:"uk";$("lang").value=lang;
+  document.documentElement.lang=lang;document.title=strings[lang].title;
+  for(const node of texts)node.textContent=strings[lang][node.dataset.i];
+  document.querySelector(".styles").setAttribute("aria-label",strings[lang].styleLabel);
+  document.querySelector('meta[name="description"]').content=strings[lang].lead;
+  shot(features.find(item=>item.getAttribute("aria-pressed")==="true"));sample(sampleState);
+}
+$("lang").addEventListener("change",()=>{
+  setLanguage($("lang").value);
+  const url=new URL(location.href);url.searchParams.set("lang",lang);
+  history.replaceState(null,"",url);
+});
+features.forEach(item=>item.addEventListener("click",()=>shot(item)));
+setLanguage(new URL(location.href).searchParams.get("lang") || "uk");
+
+const ns="http://www.w3.org/2000/svg";
+for(let k=0;k<23;k++){
+  const path=document.createElementNS(ns,"path");
+  let d="";
+  for(let i=0;i<=200;i++){
+    const u=i/200, z=k/22, a=Math.sin(u*Math.PI)**.65;
+    const value=(Math.sin(u*11+z*2.9)*.69+Math.cos(u*17-z*2.1)*.39)*a;
+    d+=(i?" L":"M")+(u*860).toFixed(2)+" "+(228+value*(76+40*z)).toFixed(2);
+  }
+  path.setAttribute("d",d);path.setAttribute("fill","none");path.setAttribute("stroke","#7d5bea");
+  path.setAttribute("stroke-opacity",.11+k*.004);path.setAttribute("stroke-width","1.1");$("threads").append(path);
+}
+
+const tau=Math.PI*2;
+function draw(canvas,type,time,phase,seconds){
+  const c=canvas.getContext("2d");c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,canvas.width,canvas.height);
+  c.translate(canvas.width/2,canvas.height/2);c.scale(2,2);
+  const light=type===1,round=type===2;
+  const ink=light?"#302262":"#fcfbff";
+  function dot(x,y,r,color){c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,tau);c.fill()}
+  function line(a,b,x,y,width,color){c.strokeStyle=color;c.lineCap="round";c.lineWidth=width;c.beginPath();c.moveTo(a,b);c.lineTo(x,y);c.stroke()}
+  c.beginPath();if(round)c.arc(0,0,24,0,tau);else c.roundRect(-112,-23,224,46,23);
+  if(canvas===$("wave")){c.shadowColor="#2924553b";c.shadowBlur=22;c.shadowOffsetY=9}
+  c.fillStyle=light?"#fff":"#1c1d30";c.fill();c.shadowColor="transparent";
+  c.strokeStyle=light?"#b69aff":"#43445a";c.lineWidth=1;c.stroke();
+  if(phase==="processing"){
+    for(let i=0;i<10;i++){let a=tau*i/10+time*5;dot(9*Math.cos(a),9*Math.sin(a),1.6,"rgba(150,120,255,"+(.15+i*.08)+")")}
+    return;
+  }
+  if(phase==="sample"){
+    const col=light?"#098264":"#6decc3";line(-9,0,-3,6,3,col);line(-3,6,10,-7,3,col);return;
+  }
+  if(round||light){
+    const x=round?0:-90;
+    c.lineWidth=1.8;c.strokeStyle=ink;c.beginPath();c.roundRect(x-3.1,-8.2,6.2,10.3,3.1);c.stroke();
+    c.beginPath();c.arc(x,-1,6.2,0,Math.PI);c.stroke();line(x,5.2,x,8,1.8,ink);line(x-3.4,8,x+3.4,8,1.8,ink);
+  }
+  if(round){
+    dot(12,-12,2.7,"#ff4a43");
+    for(let i=0;i<52;i++){
+      const a=i/52*tau, u=a-time*1.6;
+      const r=29+(1+Math.sin(3*u)+.7*Math.cos(5*u+time))*3.6;
+      line(Math.cos(a)*26.7,Math.sin(a)*26.7,Math.cos(a)*r,Math.sin(a)*r,1.75,"hsl(256 93% "+(75+Math.sin(u)*10)+"%)");
+    }
+    return;
+  }
+  c.fillStyle=ink;c.textAlign="center";c.textBaseline="middle";c.font='bold 12px Consolas, monospace';c.fillText("00:0"+Math.floor(seconds%10),78,.6);
+  if(!light){
+    dot(-92,0,4.2,"#ff5149");
+    for(let i=0;i<33;i++){
+      const u=i/32,edge=Math.sin(Math.PI*u)**.7;
+      const pulse=.47+.22*Math.sin(16*u-time*4)+.17*Math.sin(28*u-time*8)+.14*Math.sin(51*u+time*4);
+      const h=.21+edge*(2+12*pulse),x=-72+121*u;
+      line(x,-h,x,h,2.05,"hsl(262 90% "+(58+edge*(10+pulse*18))+"%)");
+    }
+  }else{
+    for(let i=0;i<14;i++){
+      const z=i/13;c.lineWidth=.54;c.strokeStyle="hsla("+(268-z*42)+",95%,66%,.7)";c.beginPath();
+      for(let j=0;j<=96;j++){
+        const f=j/96,dy=Math.sin(Math.PI*f)**.85*13*(Math.sin(f*Math.PI*3.1+time*3.9+z*2.8)*.52+Math.cos(f*tau*1.25-time*2.4)*(z-.5)*1.23);
+        if(!j)c.moveTo(-73,dy);else c.lineTo(-73+f*122,dy);
+      }c.stroke()
+    }
+  }
+}
+function refresh(){
+  cancelAnimationFrame(frame);
+  const elapsed=started===null?0:(performance.now()-started)/1000;
+  if(started!==null){
+    const step=elapsed<3.6?"listening":elapsed<4.2?"processing":"sample";
+    if(step==="sample")started=null;
+    if(step!==sampleState)sample(step);
+  }
+  draw($("wave"),style,reduced.matches?1.8:elapsed+1,sampleState,elapsed);
+  if(started!==null)frame=requestAnimationFrame(refresh);
+}
+draw($("topwave"),0,2.1,"live",4);
+refresh();
+document.querySelectorAll("[data-style]").forEach(b=>b.addEventListener("click",()=>{
+  style=Number(b.dataset.style);
+  for(const button of b.parentNode.children)button.setAttribute("aria-pressed",String(button===b));
+  if(started===null)sample("empty");
+  refresh();
+}));
+$("simulate").addEventListener("click",()=>{
+  if(started!==null){started=null;sample("empty")}else{started=performance.now();sample("listening")}
+  refresh();
+});

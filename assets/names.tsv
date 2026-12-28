@@ -1,0 +1,94 @@
+uk	Українська	Ukrainian	Украинский
+en	Англійська	English	Английский
+ru	Російська	Russian	Русский
+pl	Польська	Polish	Польский
+de	Німецька	German	Немецкий
+es	Іспанська	Spanish	Испанский
+fr	Французька	French	Французский
+it	Італійська	Italian	Итальянский
+pt	Португальська	Portuguese	Португальский
+af	Африкаанс	Afrikaans	Африкаанс
+am	Амхарська	Amharic	Амхарский
+ar	Арабська	Arabic	Арабский
+ar-DZ	Арабська · Алжир	Arabic · Algeria	Арабский · Алжир
+ar-EG	Арабська · Єгипет	Arabic · Egypt	Арабский · Египет
+ar-Gulf	Арабська · Перська затока	Arabic · Gulf	Арабский · Персидский залив
+ar-IQ	Арабська · Ірак	Arabic · Iraq	Арабский · Ирак
+ar-Levantine	Арабська · Левант	Arabic · Levantine	Арабский · Левант
+ar-LY	Арабська · Лівія	Arabic · Libya	Арабский · Ливия
+ar-MA	Арабська · Марокко	Arabic · Morocco	Арабский · Марокко
+ar-MR	Арабська · Мавританія	Arabic · Mauritania	Арабский · Мавритания
+ar-SD	Арабська · Судан	Arabic · Sudan	Арабский · Судан
+ar-TN	Арабська · Туніс	Arabic · Tunisia	Арабский · Тунис
+ar-YE	Арабська · Ємен	Arabic · Yemen	Арабский · Йемен
+as	Ассамська	Assamese	Ассамский
+az	Азербайджанська	Azerbaijani	Азербайджанский
+ba	Башкирська	Bashkir	Башкирский
+be	Білоруська	Belarusian	Белорусский
+bg	Болгарська	Bulgarian	Болгарский
+bn	Бенгальська	Bengali	Бенгальский
+bs	Боснійська	Bosnian	Боснийский
+cs	Чеська	Czech	Чешский
+da	Данська	Danish	Датский
+el	Грецька	Greek	Греческий
+et	Естонська	Estonian	Эстонский
+fa	Перська	Persian	Персидский
+fi	Фінська	Finnish	Финский
+gu	Гуджараті	Gujarati	Гуджарати
+he	Іврит	Hebrew	Иврит
+hi	Гінді	Hindi	Хинди
+hi-Deva	Гінді · деванаґарі	Hindi · Devanagari	Хинди · деванагари
+hr	Хорватська	Croatian	Хорватский
+hu	Угорська	Hungarian	Венгерский
+hy	Вірменська	Armenian	Армянский
+id	Індонезійська	Indonesian	Индонезийский
+is	Ісландська	Icelandic	Исландский
+ja	Японська	Japanese	Японский
+ja-Hira	Японська · хіраґана	Japanese · Hiragana	Японский · хирагана
+ja-Kana	Японська · катакана	Japanese · Katakana	Японский · катакана
+ka	Грузинська	Georgian	Грузинский
+kk	Казахська	Kazakh	Казахский
+km	Кхмерська	Khmer	Кхмерский
+kn	Каннада	Kannada	Каннада
+ko	Корейська	Korean	Корейский
+ku-Kurmanji	Курдська · курманджі	Kurdish · Kurmanji	Курдский · курманджи
+ku-Sorani	Курдська · сорані	Kurdish · Sorani	Курдский · сорани
+ky	Киргизька	Kyrgyz	Киргизский
+lo	Лаоська	Lao	Лаосский
+lt	Литовська	Lithuanian	Литовский
+lv	Латвійська	Latvian	Латышский
+mk	Македонська	Macedonian	Македонский
+ml	Малаялам	Malayalam	Малаялам
+mn	Монгольська	Mongolian	Монгольский
+mr	Маратхі	Marathi	Маратхи
+mr-Deva	Маратхі · деванаґарі	Marathi · Devanagari	Маратхи · деванагари
+ms	Малайська	Malay	Малайский
+my	Бірманська	Burmese	Бирманский
+nl	Нідерландська	Dutch	Нидерландский
+no-Bokmål	Норвезька · букмол	Norwegian · Bokmål	Норвежский · букмол
+no-Nynorsk	Норвезька · нюношк	Norwegian · Nynorsk	Норвежский · нюнорск
+or	Одія	Odia	Одия
+pa	Панджабі	Punjabi	Панджаби
+ro	Румунська	Romanian	Румынский
+si	Сингальська	Sinhala	Сингальский
+sk	Словацька	Slovak	Словацкий
+sl	Словенська	Slovenian	Словенский
+sq	Албанська	Albanian	Албанский
+sr	Сербська · кирилиця	Serbian · Cyrillic	Сербский · кириллица
+sr_latn	Сербська · латиниця	Serbian · Latin	Сербский · латиница
+sv	Шведська	Swedish	Шведский
+ta	Тамільська	Tamil	Тамильский
+te	Телугу	Telugu	Телугу
+tg	Таджицька	Tajik	Таджикский
+th	Тайська	Thai	Тайский
+tk	Туркменська	Turkmen	Туркменский
+tr	Турецька	Turkish	Турецкий
+tt	Татарська	Tatar	Татарский
+ur	Урду	Urdu	Урду
+uz-Cyrl	Узбецька · кирилиця	Uzbek · Cyrillic	Узбекский · кириллица
+uz-Latin-Russian	Узбецька · змішана	Uzbek · Mixed	Узбекский · смешанная
+uz-Latn	Узбецька · латиниця	Uzbek · Latin	Узбекский · латиница
+vi	В’єтнамська	Vietnamese	Вьетнамский
+yue	Кантонська	Cantonese	Кантонский
+zh-Hans	Китайська · спрощена	Chinese · Simplified	Китайский · упрощённый
+zh-Hant	Китайська · традиційна	Chinese · Traditional	Китайский · традиционный

@@ -1,0 +1,13 @@
+/target/
+/dist/
+/.local/
+*.tmp
+*.part
+*.wav
+*.pcm
+*.tzf
+*.onnx
+*.tpar
+*.gz
+Thumbs.db
+.DS_Store
