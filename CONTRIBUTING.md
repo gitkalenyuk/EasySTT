@@ -73,6 +73,8 @@ These commands fetch pinned [TinyASR files](assets/models.json) and short [Piper
 
 ## Manual Windows acceptance checks
 
+The Windows CI fixture also exercises two simultaneous bindings, synthetic mouse button edges and a throwaway debug profile. It sends individual notification-area callbacks to the app and checks that each one restores the window without a second event. The opt-in low-level mouse callback runs on its own thread only when a consuming button binding is active. It forwards motion, wheel and unmatched clicks and does not store coordinates. Ordinary keyboard bindings use RegisterHotKey. A timer checks only the configured key for modifier-only, F12 and long-click bindings.
+
 Use a non-sensitive text document and synthetic phrases. Please exclude audio, personal transcripts, model binaries, profile files and private paths from bug reports.
 
 - Start with a new profile, change interface language, choose the default trio, cancel a download, retry, then try a spoken phrase in the wizard. Verify that only the wizard displays the trial transcript.

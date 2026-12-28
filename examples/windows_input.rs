@@ -88,6 +88,15 @@ mod fixture {
             }
         }
         wait_for(|| win::held(shortcut));
+        // A registered hotkey is asynchronous. Let the receiver consume
+        // its WM_HOTKEY before sending a phrase, just as the real app does.
+        let mut hotkey = MSG::default();
+        wait_for(|| unsafe {
+            PeekMessageW(&mut hotkey, null_mut(), WM_HOTKEY, WM_HOTKEY, PM_REMOVE) != 0
+        });
+        assert_eq!(hotkey.wParam as i32, win::HOTKEY);
+        sleep(Duration::from_millis(900));
+        assert_eq!(Destination::now(), Some(dest));
         println!("Shortcut down, browser={browser}");
         for (i, part) in [FIRST, SECOND].into_iter().enumerate() {
             let inserted = dest.type_live(part, shortcut.modifiers);
@@ -194,8 +203,9 @@ mod fixture {
             <script>const box = document.querySelector("textarea");
             const update=() => document.title = "{MARK} " +
               ["", "{FIRST}", "{FIRST}{SECOND}", "{SENTENCE}"].indexOf(box.value) +
-              " active=" + (document.activeElement===box) + " text=" + box.value;
-            box.focus(); box.oninput = box.onfocus = box.onblur = update; update();</script>"#
+              " active=" + (document.hasFocus() && document.activeElement===box) + " text=" + box.value;
+            box.focus(); box.oninput = box.onfocus = box.onblur = window.onblur = window.onfocus = update;
+            setInterval(update, 150); update();</script>"#
             ),
         )
         .unwrap();
@@ -206,6 +216,7 @@ mod fixture {
                 "--no-first-run",
                 "--no-default-browser-check",
                 "--disable-background-networking",
+                "--disable-search-engine-choice-screen",
             ])
             .arg(format!(
                 "file:///{}",

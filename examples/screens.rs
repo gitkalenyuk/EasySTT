@@ -47,6 +47,23 @@ fn main() {
                             out.join(format!("{}-{theme:?}-{page:?}-Live.png", locale.code())),
                         )
                         .unwrap();
+                    #[cfg(windows)]
+                    {
+                        v.prefs.secondary = Some(Shortcut {
+                            modifiers: 0,
+                            key: 5,
+                        });
+                        let (g, hits) = render(&v, 1.);
+                        if page == Page::Recording {
+                            assert!(hits.iter().any(|h| h.action == Action::ClearSecondary));
+                        }
+                        g.image
+                            .save_png(
+                                out.join(format!("{}-{theme:?}-{page:?}-Mouse.png", locale.code())),
+                            )
+                            .unwrap();
+                        v.prefs.secondary = None;
+                    }
                     v.prefs.live_typing = false;
                 }
             }

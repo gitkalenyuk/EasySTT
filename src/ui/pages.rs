@@ -127,6 +127,31 @@ impl Ui<'_> {
         };
         self.text(L + 29., 130., heading, 27., Bold, p.ink);
         self.keycaps(L + 31., 190., 326.);
+        #[cfg(windows)]
+        if let Some(extra) = v.prefs.secondary {
+            let label = if v.secondary_conflict {
+                l.t(
+                    "Друга комбінація зайнята",
+                    "Second shortcut in use",
+                    "Вторая комбинация занята",
+                )
+                .to_owned()
+            } else {
+                format!("{} {}", l.t("або", "or", "или"), extra.names(l).join(" + "))
+            };
+            self.text(
+                L + 31.,
+                224.,
+                &fit(&label, 329., 12.5, Medium),
+                12.5,
+                Medium,
+                if v.secondary_conflict {
+                    p.bad
+                } else {
+                    p.accent
+                },
+            );
+        }
         if v.paused {
             self.btn(
                 L + 29.,

@@ -38,6 +38,12 @@ Text arrives in short groups as the model confirms words. Automatic language sel
 
 Leave this switch off (the default) for full-phrase revisions and automatic paragraph breaks. If your editor ignores input while keys are held, try **Toggle**. On X11, fields without AT-SPI support receive text after key release. [Compare both modes in the demo](https://gitkalenyuk.github.io/EasySTT/#demo).
 
+## Keyboard and mouse on Windows
+
+Click the tray icon once. Open **Recording & text → Second shortcut → Assign**, then press a mouse button over the EasySTT window or choose another keyboard shortcut. Both bindings work at the same time. Click × to remove the second one. Esc cancels assignment.
+
+Middle click and Mouse 4/5 take the place of their usual action while assigned. Pause dictation to restore it. Unmodified left and right buttons keep normal clicks and trigger on a 0.45 second hold outside EasySTT. A modifier used on its own triggers after 0.3 seconds. Assigning a single letter can replace its normal function in all apps. Some system shortcuts are reserved. If your mouse has extra vendor buttons, map them to unused keys such as F13–F24 in its driver.
+
 ## Everyday use
 
 - Open the tray or macOS menu bar item to access settings, pause, change language or quit. Launching the application again opens the running instance.
