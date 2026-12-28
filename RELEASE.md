@@ -1,18 +1,22 @@
-## EasySTT 0.1.0 для Windows 10 і 11 x64
+## EasySTT 0.2.0 для Windows, macOS і Linux
 
-[Завантажити EasySTT.exe](https://github.com/gitkalenyuk/EasySTT/releases/download/v0.1.0/EasySTT.exe) · [SHA-256](https://github.com/gitkalenyuk/EasySTT/releases/download/v0.1.0/EasySTT.exe.sha256) · [Інструкція](https://github.com/gitkalenyuk/EasySTT/blob/v0.1.0/README.md) · [English](https://github.com/gitkalenyuk/EasySTT/blob/v0.1.0/README.en.md) · [Русский](https://github.com/gitkalenyuk/EasySTT/blob/v0.1.0/README.ru.md)
+Локальне голосове введення на базі [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR). EasySTT розпізнає фразу на комп’ютері й вводить текст у вибране поле. [Сайт і демо](https://gitkalenyuk.github.io/EasySTT/) · [Інструкція](https://github.com/gitkalenyuk/EasySTT/blob/v0.2.0/README.md) · [English](https://github.com/gitkalenyuk/EasySTT/blob/v0.2.0/README.en.md) · [Русский](https://github.com/gitkalenyuk/EasySTT/blob/v0.2.0/README.ru.md)
 
-Перший випуск для тестування. Збережіть EXE у постійній папці, виберіть мови й завантажте моделі. Стандартний набір української, англійської та російської разом із допоміжними моделями займає 39,9 МБ. Далі диктування працює офлайн.
+| Система | Завантажити | Встановлення |
+| --- | --- | --- |
+| Windows 10 і 11 x64 | [EasySTT.exe](https://github.com/gitkalenyuk/EasySTT/releases/download/v0.2.0/EasySTT.exe) | Запустіть EXE. Для оновлення вийдіть із попередньої версії через трей і замініть файл. |
+| macOS 12+ · Apple Silicon та Intel | [Універсальний DMG](https://github.com/gitkalenyuk/EasySTT/releases/download/v0.2.0/EasySTT-macOS-universal.dmg) | Перетягніть EasySTT у «Програми». Дозвольте мікрофон і, для введення тексту, доступ у розділі «Доступність». |
+| Linux x86-64 · Ubuntu 22.04+ | [DEB](https://github.com/gitkalenyuk/EasySTT/releases/download/v0.2.0/EasySTT-linux-amd64.deb) · [tar.gz](https://github.com/gitkalenyuk/EasySTT/releases/download/v0.2.0/EasySTT-linux-x86_64.tar.gz) | У папці завантажень виконайте `sudo apt install ./EasySTT-linux-amd64.deb`. Для архіву потрібні ті ж системні бібліотеки. |
 
-Поставте курсор у поле, затисніть **Ctrl + Shift + Пробіл**, скажіть фразу й відпустіть клавіші. **Esc** скасовує диктування. За замовчуванням буфер обміну залишається без змін, історію вимкнено.
+**Перший запуск**
 
-- Ручний вибір мови або автоматичне визначення однієї мови на запис.
-- Налаштування мікрофона, комбінації клавіш, режиму запису та копіювання.
-- Три індикатори з реакцією на голос, світла й темна теми, керування з трея.
-- До п’яти хвилин на запис. За бажанням можна зберігати 50 останніх результатів під захистом Windows DPAPI.
+Виберіть мови й мікрофон. Стандартні моделі для української, англійської й російської разом із допоміжними файлами займають 39,9 МБ. Після завантаження можна диктувати офлайн. Поставте курсор у поле, затисніть **Ctrl + Shift + Пробіл**, скажіть фразу й відпустіть. Копіювання та історію вимкнено за замовчуванням.
 
-**Важливо.** EXE без цифрового підпису видавця. Контрольну суму можна перевірити командою `Get-FileHash .\EasySTT.exe -Algorithm SHA256`. У деяких програмах автоматичне введення обмежене. Для них є режим «Лише копіювати».
+**Особливості першого випуску для Mac і Linux**
 
-У перевірках використано звукові приклади чотирма мовами й тестове середовище для подій Windows. Відгуки про роботу з реальними мікрофонами, треєм і полями введення можна залишити в [Issues](https://github.com/gitkalenyuk/EasySTT/issues). Не додавайте приватних записів або текстів.
+- Збірки створені в GitHub Actions. На Mac перевірено архітектури arm64 і x86_64. У Linux протестовано X11 з віртуальним мікрофоном і полем GTK.
+- Windows EXE без підпису видавця. На Mac підпис локальний, без Developer ID і нотаризації. macOS може заблокувати запуск. Перевірте [контрольні суми SHA-256](https://github.com/gitkalenyuk/EasySTT/releases/download/v0.2.0/SHA256SUMS.txt) і [поради Apple](https://support.apple.com/uk-ua/102445).
+- На Linux рекомендовано X11. Під Wayland потрібні портал Global Shortcuts та підтримка AT-SPI в редакторі. Альтернативи — системна комбінація для `easystt --toggle` та режим «Лише копіювати». За відсутності трея згорніть вікно.
+- Будь ласка, [пишіть про проблеми](https://github.com/gitkalenyuk/EasySTT/issues) із конкретним мікрофоном або редактором. Вкажіть систему, програму для введення та мову диктування. Не додавайте приватні записи чи тексти.
 
-Розпізнавання виконує [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR). Файли моделей майстер завантажує окремо. Код програми й рушія доступний у вихідному архіві цього випуску за GPL-3.0-or-later.
+Код застосунку відкритий за [GPL-3.0-or-later](https://github.com/gitkalenyuk/EasySTT/blob/v0.2.0/LICENSE). Моделі завантажуються окремо з Hugging Face.

@@ -18,6 +18,7 @@ static guint portal_watch;
 static int portal_mods,portal_key,portal_generation,portal_cancel;
 static AtspiEventListener *focus_listener;
 static AtspiAccessible *focused;
+static int focus_suspended;
 static uint64_t focus_epoch=3;
 static const int special[]={
     [8]=XK_BackSpace,[9]=XK_Tab,[13]=XK_Return,[27]=XK_Escape,[32]=XK_space,
@@ -96,7 +97,6 @@ static GdkFilterReturn shortcut_filter(GdkXEvent *raw,GdkEvent *event,gpointer d
     if(main_code&&key->keycode==main_code){
         if(x->type==KeyRelease)pressed=0;
         else if(!pressed && mods_from(key->state)==shortcut_mods){
-            if(g_getenv("EASYSTT_UI_TEST"))g_printerr("Chord at focus epoch %" G_GUINT64_FORMAT "\n",focus_epoch);
             pressed=1; emit_event(ET_HOTKEY,ET_DICTATE,0,0);
         }
         return GDK_FILTER_REMOVE;
@@ -221,14 +221,22 @@ void et_bind_escape(int enabled){
 // AT-SPI is used for editable controls only. Keep the identity of the focused
 // object, never its contents. A focus event invalidates an in-flight delivery.
 static void focus_changed(AtspiEvent *event,void *data){
-    if(g_getenv("EASYSTT_UI_TEST"))g_printerr("AT-SPI focus %d same=%d pressed=%d epoch=%" G_GUINT64_FORMAT "\n",
-        event->detail1,event->source==focused,pressed,focus_epoch);
-    if(event->detail1 && event->source!=focused){
-        g_set_object(&focused,event->source);
-        focus_epoch++;
+    // GTK emits a transient loss of widget focus during our own passive
+    // XGrabKey grab. Require that very same accessible to resume before
+    // delivery. The X11 input window is still checked throughout the grab.
+    if(event->detail1){
+        if(event->source!=focused){
+            g_set_object(&focused,event->source);
+            focus_epoch++;
+        }
+        focus_suspended=0;
     }else if(!event->detail1&&event->source==focused){
-        g_clear_object(&focused);
-        focus_epoch++;
+        if(x11 && pressed)focus_suspended=1;
+        else{
+            g_clear_object(&focused);
+            focus_suspended=0;
+            focus_epoch++;
+        }
     }
     g_boxed_free(ATSPI_TYPE_EVENT,event);
 }
@@ -280,7 +288,7 @@ static int insert_accessible(uint64_t dest,const char* text){
 }
 int et_type(uint64_t dest,const char* text){
     if(g_getenv("EASYSTT_UI_TEST"))g_printerr("Expected characters: %ld\n",g_utf8_strlen(text,-1));
-    if(!dest||et_destination()!=dest||et_mods())return 0;
+    if(!dest||focus_suspended||et_destination()!=dest||et_mods())return 0;
     int inserted=insert_accessible(dest,text);
     if(inserted){
         if(g_getenv("EASYSTT_UI_TEST"))g_printerr("AT-SPI insertion: %d\n",inserted);
@@ -294,7 +302,7 @@ int et_type(uint64_t dest,const char* text){
     while(*at){
         const char* end=at;
         for(int i=0;i<4&&*end;i++)end=g_utf8_next_char(end);
-        if(et_destination()!=dest||et_mods())return 0;
+        if(focus_suspended||et_destination()!=dest||et_mods())return 0;
         gchar *part=g_strndup(at,end-at);
         // X11 clients must resolve a temporary Unicode key before libxdo
         // recycles its keycode. Account for the library's per-edge delays.

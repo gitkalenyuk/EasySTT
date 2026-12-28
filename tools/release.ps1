@@ -1,6 +1,6 @@
 # Windows x64 only. Build and verify the portable executable without running it.
 [CmdletBinding()]
-param([switch]$WithSpeech, [switch]$Offline)
+param([switch]$WithSpeech, [switch]$Offline, [switch]$Versioned)
 $ErrorActionPreference = 'Stop'
 $root = (Get-Item (Join-Path $PSScriptRoot '..')).FullName
 Push-Location -LiteralPath $root
@@ -54,6 +54,7 @@ try {
     if ($exe.VersionInfo.ProductName -ne 'EasySTT' -or
         !$exe.VersionInfo.ProductVersion.StartsWith($version)) { throw 'Unexpected version information' }
     $dist = Join-Path $root 'dist'
+    if ($Versioned) { $dist = Join-Path $dist "v$version" }
     New-Item -ItemType Directory -Force -Path $dist | Out-Null
     $dest = Join-Path $dist 'EasySTT.exe'
     Copy-Item -LiteralPath $exe.FullName -Destination $dest -Force

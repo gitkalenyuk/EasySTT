@@ -62,14 +62,20 @@ impl App {
                         self.view.test_text.clear();
                         self.navigate(Page::Home);
                         self.tray(false);
-                        self.notice(
+                        let ready = if self.windows.can_hide() {
                             l.t(
-                                "Готово. Закрийте вікно, щоб залишити EasySTT у треї.",
-                                "Ready. Close this window to keep EasySTT in the tray.",
-                                "Готово. Закройте окно, чтобы оставить EasySTT в трее.",
-                            ),
-                            false,
-                        );
+                                "Готово. Можна закрити вікно. EasySTT працюватиме у фоні.",
+                                "Ready. Close the window to keep EasySTT in the background.",
+                                "Готово. Можно закрыть окно. EasySTT продолжит работать в фоне.",
+                            )
+                        } else {
+                            l.t(
+                                "Готово. Згорніть вікно, щоб продовжити диктування.",
+                                "Ready. Minimize this window to keep dictating.",
+                                "Готово. Сверните окно, чтобы продолжить диктовку.",
+                            )
+                        };
+                        self.notice(ready, false);
                     } else {
                         self.view.prefs.setup = false
                     }
@@ -250,7 +256,7 @@ impl App {
             Action::History => {
                 if !self.view.prefs.history {
                     #[cfg(all(unix, not(test)))]
-                    if !win::check_keyring() {
+                    if !win::check_keyring(&self.root) {
                         self.notice(
                             l.t(
                                 "Розблокуйте системне сховище ключів",
@@ -261,9 +267,9 @@ impl App {
                         );
                         return;
                     }
-                    self.view.prefs.history = true;
-                    persist = true;
                     if let Ok(rows) = win::load_history(&self.root) {
+                        self.view.prefs.history = true;
+                        persist = true;
                         self.view.entries = rows
                             .into_iter()
                             .take(50)
@@ -273,6 +279,15 @@ impl App {
                                 text: e.text,
                             })
                             .collect()
+                    } else {
+                        self.notice(
+                            l.t(
+                                "Не вдалося прочитати історію. Попередні дані збережено.",
+                                "Cannot open history. Your previous data is unchanged.",
+                                "Не удалось открыть историю. Прежние данные сохранены.",
+                            ),
+                            true,
+                        );
                     }
                 } else if self.view.entries.is_empty()
                     || self.windows.confirm(l.t(

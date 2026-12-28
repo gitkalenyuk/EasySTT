@@ -148,8 +148,12 @@ fn history_cipher(create: bool) -> io::Result<Aes256Gcm> {
     key.fill(0);
     Ok(cipher)
 }
-pub fn check_keyring() -> bool {
-    history_cipher(true).is_ok()
+pub fn check_keyring(dir: &Path) -> bool {
+    // Never replace a missing key while a previous encrypted history exists.
+    match dir.join("history.dat").try_exists() {
+        Ok(existing) => history_cipher(!existing).is_ok(),
+        Err(_) => false,
+    }
 }
 fn seal(cipher: &Aes256Gcm, entries: &[Entry]) -> io::Result<Vec<u8>> {
     let mut nonce = [0u8; 12];
@@ -179,7 +183,10 @@ pub fn save_history(dir: &Path, entries: &[Entry]) -> io::Result<()> {
             r => r,
         };
     }
-    atomic_write(&path, &seal(&history_cipher(!path.exists())?, entries)?)
+    atomic_write(
+        &path,
+        &seal(&history_cipher(!path.try_exists()?)?, entries)?,
+    )
 }
 pub fn load_history(dir: &Path) -> io::Result<Vec<Entry>> {
     let path = dir.join("history.dat");

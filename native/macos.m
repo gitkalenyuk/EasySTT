@@ -132,10 +132,7 @@ static ETDelegate *delegate;
 -(void)openSettings:(id)sender{emit_event(ET_OPEN,0,0,0);}
 -(void)quit:(id)sender{emit_event(ET_QUIT,0,0,0);}
 -(void)themeChanged:(NSNotification*)n{emit_event(ET_THEME,0,0,0);}
--(void)otherInstance:(NSNotification*)n{
-    if([n.object isEqualToString:@"toggle"])emit_event(ET_TOGGLE,0,0,0);
-    else emit_event(ET_OPEN,0,0,0);
-}
+-(void)otherInstance:(NSNotification*)n{emit_event(ET_OPEN,0,0,0);}
 @end
 
 static void update(ETCanvas *v,const uint8_t* pixels,int w,int h){
@@ -499,7 +496,7 @@ int et_init(ETEmit emit,int toggle,const char* data,const unsigned char* icon,si
         for(NSRunningApplication *other in [NSRunningApplication runningApplicationsWithBundleIdentifier:bundle_id]){
             if(other.processIdentifier!=getpid() && !other.isTerminated){
                 [NSDistributedNotificationCenter.defaultCenter postNotificationName:notification
-                    object:toggle?@"toggle":@"show" userInfo:nil deliverImmediately:YES];
+                    object:@"show" userInfo:nil deliverImmediately:YES];
                 return 0;
             }
         }
@@ -552,7 +549,6 @@ int et_init(ETEmit emit,int toggle,const char* data,const unsigned char* icon,si
     [status_item.button sendActionOn:NSEventMaskLeftMouseUp|NSEventMaskRightMouseUp];
     EventTypeSpec events[]={{kEventClassKeyboard,kEventHotKeyPressed},{kEventClassKeyboard,kEventHotKeyReleased}};
     if(InstallEventHandler(GetApplicationEventTarget(),hotkey_event,2,events,NULL,&hotkey_handler)!=noErr)return -1;
-    if(toggle)emit_event(ET_TOGGLE,0,0,0);
     return 1;
 }}
 void et_cleanup(void){@autoreleasepool{

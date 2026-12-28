@@ -451,9 +451,9 @@ impl App {
             #[cfg(unix)]
             Event::Permission => self.notice(
                 self.view.prefs.locale.t(
-                    "Системні клавіші недоступні. Доступний запуск EasySTT --toggle",
-                    "Global shortcut unavailable. You can run EasySTT --toggle.",
-                    "Нет системной комбинации. Доступен запуск EasySTT --toggle",
+                    "Призначте системну комбінацію для easystt --toggle",
+                    "Set a system shortcut for easystt --toggle.",
+                    "Назначьте системное сочетание для easystt --toggle",
                 ),
                 true,
             ),

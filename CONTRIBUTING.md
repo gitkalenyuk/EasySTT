@@ -1,6 +1,6 @@
 # Working on EasySTT
 
-The Windows app is written in Rust. End users need one executable and their selected models. Compilers, PowerShell, FFmpeg and the website test tools are development tools only.
+EasySTT shares Rust code for desktop behavior, speech, model management and drawing. The host adapters use Win32, AppKit and GTK 3. Users download a package and select models in the wizard. Build tools, FFmpeg and the website tests are for contributors only.
 
 ## Build on Windows x64
 
@@ -11,6 +11,23 @@ cargo build --locked --release --bin EasySTT
 ```
 
 The result is `target\release\EasySTT.exe`. The build does not download speech models. A debug executable uses `target\checks\desktop-profile` for its settings and models. Release builds use `%LOCALAPPDATA%\EasySTT`. Both use the same singleton and Windows hotkey namespace. Close the other build before interactive testing. For distribution, use the release script below so embedded diagnostic paths do not include your username or source directory.
+
+Use `./tools/release.ps1 -WithSpeech -Versioned` to put the verified Windows executable and checksum under `dist/v<version>` without replacing a running copy.
+
+## Build on Linux or macOS
+
+Use stable Rust with Cargo and a native C toolchain. The build does not need a GitHub token. In both cases run `cargo build --locked --release --bin EasySTT`, then `cargo test --locked --release --lib --bin EasySTT`. The development executable is `target/release/EasySTT`. Install release builds using the packages below for integration with the OS.
+
+- On Ubuntu 22.04 x86-64 install `build-essential pkg-config libasound2-dev libgtk-3-dev libayatana-appindicator3-dev libgtk-layer-shell-dev libxdo-dev libsecret-1-dev libcurl4-openssl-dev libatspi2.0-dev fonts-liberation2 desktop-file-utils`. Run `bash tools/package-linux.sh 0.2.0` to produce the DEB and archive in `dist/`. The script compares the executable in the DEB to the build, checks shared libraries and simulates installation.
+- On macOS use Xcode's command line tools. Set `MACOSX_DEPLOYMENT_TARGET=12.0` in the build environment. On an Apple Silicon Mac with `rustup target add x86_64-apple-darwin`, run `bash tools/package-macos.sh 0.2.0` for a universal disk image. Packaging verifies the Mach-O architectures, links, app metadata and ad-hoc signature, then mounts the image read-only to check its contents. No Developer ID or notarization is configured.
+
+## GitHub builds
+
+Run [Build native desktops](.github/workflows/desktop.yml) manually for the desired branch and platform. The workflow has read-only repository access. It returns packages and render checks as short-lived artifacts. It never publishes a release. The Apple Silicon runner builds both slices. A separate Intel Mac builds and tests the Intel target. Linux runs on Ubuntu 22.04.
+
+[tools/native-ci.sh](tools/native-ci.sh) checks the real model download and recognizer with a public Ukrainian fixture. Only the ephemeral GitHub-hosted Linux runner runs [the X11 test](tools/ci-x11.sh). A private Xvfb display, D-Bus session, PulseAudio monitor and throwaway profile keep the test separate from the user's desktop. No physical microphone is required.
+
+For manual acceptance, grant microphone permission, select a device and test the shortcut in a plain editor. On macOS check both Accessibility permission states and the menu bar. On Linux check X11, the Wayland shortcut portal or `easystt --toggle`, the tray and the copy-only path. Then test cancellation, focus changes, lock/unlock of the keyring, login startup, and offline restart. Keep real microphone and desktop tests separate from CI.
 
 ## Checks without a live microphone
 
@@ -62,12 +79,13 @@ GitHub Pages serves [docs](docs) directly from `main`. Its demo plays a scripted
 
 | Path | Responsibility |
 | --- | --- |
-| [src/desktop](src/desktop) | Win32 event loop, tray, layered indicator, command handling, worker lifetimes and focus guards |
+| [src/desktop](src/desktop) | Desktop event loop, tray, recording indicator, command handling, worker lifetimes and focus guards |
+| [native](native) and [src/portable.rs](src/portable.rs) | GTK/X11, Wayland portal, AppKit, Carbon, keyring, optional startup and encrypted history |
 | [src/ui](src/ui) | Setup, language search, settings, translations and hit regions |
-| [src/record.rs](src/record.rs) | WASAPI capture through CPAL, mono conversion and bounded resampling to 16 kHz |
+| [src/record.rs](src/record.rs) | WASAPI, ALSA and Core Audio capture through CPAL, mono conversion and bounded resampling to 16 kHz |
 | [src/speech.rs](src/speech.rs) | TinyLID candidate selection, model cache, TinyASR transcription and paragraph breaks |
 | [src/win.rs](src/win.rs) | Hotkeys, Unicode text input, clipboard, optional startup and DPAPI |
-| [src/catalog.rs](src/catalog.rs) and [src/download.rs](src/download.rs) | Pinned files, WinHTTP, checksums and atomic installation |
+| [src/catalog.rs](src/catalog.rs) and [src/download.rs](src/download.rs) | Pinned files, WinHTTP, libcurl, checksums and atomic installation |
 
 ## Updating dependencies
 

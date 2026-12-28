@@ -110,7 +110,7 @@ impl Windows {
     pub fn new() -> Result<Option<Self>, String> {
         let dir = easystt::portable::data_dir()?;
         let icon = include_bytes!("../../docs/assets/icon.png");
-        let toggle = std::env::args_os().any(|a| a == "--toggle");
+        let toggle = cfg!(target_os = "linux") && std::env::args_os().any(|a| a == "--toggle");
         let status = unsafe {
             et_init(
                 push,
