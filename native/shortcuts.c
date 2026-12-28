@@ -96,6 +96,7 @@ static GdkFilterReturn shortcut_filter(GdkXEvent *raw,GdkEvent *event,gpointer d
     if(main_code&&key->keycode==main_code){
         if(x->type==KeyRelease)pressed=0;
         else if(!pressed && mods_from(key->state)==shortcut_mods){
+            if(g_getenv("EASYSTT_UI_TEST"))g_printerr("Chord at focus epoch %" G_GUINT64_FORMAT "\n",focus_epoch);
             pressed=1; emit_event(ET_HOTKEY,ET_DICTATE,0,0);
         }
         return GDK_FILTER_REMOVE;
@@ -220,6 +221,8 @@ void et_bind_escape(int enabled){
 // AT-SPI is used for editable controls only. Keep the identity of the focused
 // object, never its contents. A focus event invalidates an in-flight delivery.
 static void focus_changed(AtspiEvent *event,void *data){
+    if(g_getenv("EASYSTT_UI_TEST"))g_printerr("AT-SPI focus %d same=%d pressed=%d epoch=%" G_GUINT64_FORMAT "\n",
+        event->detail1,event->source==focused,pressed,focus_epoch);
     if(event->detail1 && event->source!=focused){
         g_set_object(&focused,event->source);
         focus_epoch++;
@@ -276,6 +279,7 @@ static int insert_accessible(uint64_t dest,const char* text){
     return result;
 }
 int et_type(uint64_t dest,const char* text){
+    if(g_getenv("EASYSTT_UI_TEST"))g_printerr("Expected characters: %ld\n",g_utf8_strlen(text,-1));
     if(!dest||et_destination()!=dest||et_mods())return 0;
     int inserted=insert_accessible(dest,text);
     if(inserted){

@@ -51,9 +51,11 @@ cargo test --locked --release --lib --bin EasySTT -- --ignored
 
 case "$job" in
   Linux-x86_64)
-    for channel in accessible fallback; do
-      dbus-run-session -- xvfb-run -a -s '-screen 0 1600x1000x24' timeout 65 bash tools/ci-x11.sh "$channel"
+    ci_failed=0
+    for channel in fallback accessible; do
+      dbus-run-session -- xvfb-run -a -s '-screen 0 1600x1000x24' timeout 65 bash tools/ci-x11.sh "$channel" || ci_failed=1
     done
+    test "$ci_failed" = 0
     bash tools/package-linux.sh "$version"
     ;;
   macOS-universal) bash tools/package-macos.sh "$version" ;;

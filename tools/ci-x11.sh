@@ -50,8 +50,9 @@ test -s inputs.txt
 paplay --device=easystt "$root/target/checks/uk.wav"
 sleep .3
 xdotool keyup space keyup shift keyup ctrl
-for i in {1..180}; do
-    if [[ -s fixture-typed.txt ]] && grep -q 'Веселка.*\.$' fixture-typed.txt && [[ $(wc -m <fixture-typed.txt) -gt 85 ]]; then break; fi
+for i in {1..140}; do
+    expected=$(sed -n 's/^Expected characters: //p' desktop.log | tail -1)
+    if [[ -s fixture-typed.txt ]] && [[ $(wc -m <fixture-typed.txt) == "$expected" ]]; then break; fi
     sleep .1
 done
 cat desktop.log
@@ -60,5 +61,6 @@ test "$(xdotool getwindowfocus)" = "$id"
 test "$(xclip -o -selection clipboard)" = "easystt-original-clipboard-42"
 test ! -f "$XDG_DATA_HOME/easystt/history.dat"
 grep -q 'Веселка' fixture-typed.txt
+test "$(wc -m < fixture-typed.txt)" = "$expected"
 test "$(wc -m < fixture-typed.txt)" -gt 85
 echo "Xvfb dictation passed. Global hold shortcut, PulseAudio monitor, TinyASR, Unicode insertion, unchanged focus and clipboard."
