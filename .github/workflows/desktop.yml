@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       platform:
-        description: Target platforms
+        description: Target platforms (macos-intel builds a universal DMG on an Intel host)
         type: choice
-        options: [all, linux, macos]
+        options: [all, linux, macos, macos-intel]
         default: all
 
 permissions:
@@ -19,11 +19,12 @@ jobs:
       matrix:
         label: >-
           ${{ fromJSON(inputs.platform == 'linux' && '["Linux-x86_64"]' ||
+             inputs.platform == 'macos-intel' && '["macOS-universal"]' ||
              inputs.platform == 'macos' && '["macOS-universal","macOS-Intel-check"]' ||
              '["Linux-x86_64","macOS-universal","macOS-Intel-check"]') }}
     runs-on: >-
       ${{ matrix.label == 'Linux-x86_64' && 'ubuntu-22.04' ||
-          matrix.label == 'macOS-universal' && 'macos-15' || 'macos-15-intel' }}
+          matrix.label == 'macOS-universal' && inputs.platform != 'macos-intel' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 30
     env:
       CARGO_TERM_COLOR: never

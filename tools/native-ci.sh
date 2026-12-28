@@ -12,7 +12,11 @@ if [[ $job == Linux-x86_64 ]]; then
     fonts-liberation2 pkg-config xvfb xauth dbus-x11 ffmpeg desktop-file-utils \
     libasound2-plugins pulseaudio pulseaudio-utils xdotool xclip at-spi2-core
 elif [[ $job == macOS-universal ]]; then
-  rustup target add x86_64-apple-darwin
+  case "$(uname -m)" in
+    arm64) rustup target add x86_64-apple-darwin ;;
+    x86_64) rustup target add aarch64-apple-darwin ;;
+    *) exit 2 ;;
+  esac
 fi
 rustc -Vv
 cargo -V

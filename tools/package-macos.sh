@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
-# Apple Silicon host. Build the Intel slice against the same macOS SDK.
+# Build the other architecture against the same macOS SDK as the host.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version="$1"
-test "$(uname -m)" = arm64
+case "$(uname -m)" in
+  arm64) other=x86_64-apple-darwin ;;
+  x86_64) other=aarch64-apple-darwin ;;
+  *) exit 2 ;;
+esac
 base=target/packages
 app="$base/disk/EasySTT.app"
 bin="$app/Contents/MacOS"
 res="$app/Contents/Resources"
 dmg=dist/EasySTT-macOS-universal.dmg
 mkdir -p "$bin" "$res"/{en,uk,ru}.lproj dist
-cargo build --locked --release --target x86_64-apple-darwin --bin EasySTT
-lipo -create target/release/EasySTT target/x86_64-apple-darwin/release/EasySTT -output "$bin/EasySTT"
+cargo build --locked --release --target "$other" --bin EasySTT
+lipo -create target/release/EasySTT "target/$other/release/EasySTT" -output "$bin/EasySTT"
 chmod 755 "$bin/EasySTT"
 lipo -info "$bin/EasySTT"
 lipo "$bin/EasySTT" -verify_arch arm64 x86_64
