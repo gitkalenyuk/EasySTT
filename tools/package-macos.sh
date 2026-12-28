@@ -14,7 +14,7 @@ cargo build --locked --release --target x86_64-apple-darwin --bin EasySTT
 lipo -create target/release/EasySTT target/x86_64-apple-darwin/release/EasySTT -output "$bin/EasySTT"
 chmod 755 "$bin/EasySTT"
 lipo -info "$bin/EasySTT"
-lipo -verify_arch arm64 x86_64 "$bin/EasySTT"
+lipo "$bin/EasySTT" -verify_arch arm64 x86_64
 otool -arch all -L "$bin/EasySTT" | tee "$base/mac-dependencies.txt"
 if grep -E '(/opt/homebrew|/usr/local|/Users/|@rpath/)' "$base/mac-dependencies.txt"; then exit 2; fi
 sed "s/@VERSION@/$version/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"

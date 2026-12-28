@@ -1,8 +1,13 @@
-# Rebuild the license inventory for the locked Windows build, including build tools.
+# Rebuild the license inventory for the locked desktop builds, including build tools.
 $ErrorActionPreference = 'Stop'
 $root = (Get-Item (Join-Path $PSScriptRoot '..')).FullName
-$meta = cargo metadata --format-version 1 --locked --filter-platform x86_64-pc-windows-msvc --manifest-path (Join-Path $root 'Cargo.toml') | ConvertFrom-Json
-if ($LASTEXITCODE) {throw 'Could not read the lockfile'}
+$packages = @{}
+foreach ($platform in 'x86_64-pc-windows-msvc','x86_64-unknown-linux-gnu','aarch64-apple-darwin','x86_64-apple-darwin'){
+    $target = cargo metadata --format-version 1 --locked --filter-platform $platform --manifest-path (Join-Path $root 'Cargo.toml') | ConvertFrom-Json
+    if ($LASTEXITCODE) {throw "Could not read the lockfile for $platform"}
+    foreach($package in $target.packages){$packages[$package.id]=$package}
+}
+$meta = @{packages=@($packages.Values)}
 $body = [Text.StringBuilder]::new()
 $licenses = [ordered]@{}
 $apache = (Get-Content -Raw -LiteralPath (Join-Path (Split-Path ($meta.packages | Where-Object name -eq 'cpal').manifest_path) 'LICENSE')).Trim()
@@ -25,9 +30,20 @@ Site fonts: Geist by The Geist Project Authors, SIL OFL 1.1.
 https://github.com/vercel/geist-font
 The font license accompanies the web fonts in docs/assets/Geist-OFL.txt.
 
+Platform integration
+--------------------
+Linux dynamically links system libraries provided by the distribution,
+including GTK 3, GLib, Ayatana AppIndicator, AT-SPI, GTK Layer Shell, X11,
+libxdo, libcurl, ALSA and libsecret. macOS uses the system frameworks and
+libcurl. No SDK, system font or binary copy of these libraries ships with
+EasySTT. See the system package notices for the respective terms.
+The objc2 project license notes (vendor/objc2-LICENSE.md) are common to
+the four source revisions pinned by the locked macOS dependencies.
+https://github.com/madsmtm/objc2/blob/d7d2fa23ceaa5e6096c923b081040e5d81b3b9df/LICENSE.md
+
 Rust packages
 -------------
-The list includes the target's build and test dependencies. Brackets refer to
+The list includes the desktop targets' build and test dependencies. Brackets refer to
 the verbatim license texts below. For dual-licensed crates we include the text
 of the license used here. Upstream projects retain all rights in their work.
 
@@ -37,6 +53,11 @@ foreach ($p in ($meta.packages | Sort-Object name,version)) {
     $dir=Split-Path $p.manifest_path
     $chunks=@()
     if ($p.name -eq 'dasp_sample') { $chunks+=$apache }
+    elseif ($p.repository -eq 'https://github.com/madsmtm/objc2') {
+        $chunks+=(Get-Content -Raw -LiteralPath (Join-Path $root 'vendor/objc2-LICENSE.md')).Trim()
+        $mit = (Get-Content -Raw -LiteralPath (Join-Path (Split-Path ($meta.packages | Where-Object name -eq 'serde').manifest_path) 'LICENSE-MIT'))
+        $chunks+=("MIT License" + [char]10 + "Copyright (c) The objc2 contributors" + [char]10 + [char]10 + $mit.Substring($mit.IndexOf('Permission is hereby granted')).Trim())
+    }
     else {
         $license = Get-ChildItem -LiteralPath $dir -File | Where-Object Name -Match '^LICENSE-MIT(\.md)?$' | Select-Object -First 1
         if (!$license) { $license=Get-ChildItem -LiteralPath $dir -File | Where-Object Name -Match '^LICENSE(\.md)?$' | Select-Object -First 1 }

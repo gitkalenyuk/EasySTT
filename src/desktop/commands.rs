@@ -470,6 +470,7 @@ impl App {
             )
         }
     }
+    #[cfg(any(windows, not(test)))]
     pub(super) fn tray_items(&self) -> [(&'static str, bool); 7] {
         let l = self.view.prefs.locale;
         let active = self.session.is_some();
