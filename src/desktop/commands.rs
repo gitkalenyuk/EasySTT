@@ -55,6 +55,10 @@ impl App {
                 } else {
                     self.view.prefs.setup = true;
                     if self.save() {
+                        #[cfg(all(target_os = "macos", not(test)))]
+                        if self.view.prefs.output.types() {
+                            win::input_access()
+                        }
                         self.view.test_text.clear();
                         self.navigate(Page::Home);
                         self.tray(false);
@@ -136,6 +140,10 @@ impl App {
                 persist = true
             }
             Action::Target(o) => {
+                #[cfg(all(target_os = "macos", not(test)))]
+                if o.types() {
+                    win::input_access()
+                }
                 self.view.prefs.output = o;
                 persist = true
             }
@@ -241,6 +249,18 @@ impl App {
             }
             Action::History => {
                 if !self.view.prefs.history {
+                    #[cfg(all(unix, not(test)))]
+                    if !win::check_keyring() {
+                        self.notice(
+                            l.t(
+                                "Розблокуйте системне сховище ключів",
+                                "Unlock your system keyring to enable history",
+                                "Разблокируйте системную связку ключей",
+                            ),
+                            true,
+                        );
+                        return;
+                    }
                     self.view.prefs.history = true;
                     persist = true;
                     if let Ok(rows) = win::load_history(&self.root) {
@@ -450,10 +470,10 @@ impl App {
             )
         }
     }
-    pub(super) fn tray_menu(&mut self) {
+    pub(super) fn tray_items(&self) -> [(&'static str, bool); 7] {
         let l = self.view.prefs.locale;
         let active = self.session.is_some();
-        let items = [
+        [
             (
                 l.t("Відкрити EasySTT", "Open EasySTT", "Открыть EasySTT"),
                 false,
@@ -484,8 +504,15 @@ impl App {
             (l.t("Налаштування…", "Settings…", "Настройки…"), false),
             ("", false),
             (l.t("Вийти", "Quit", "Выйти"), false),
-        ];
-        match self.windows.popup(&items, None) {
+        ]
+    }
+    pub(super) fn tray_menu(&mut self) {
+        let choice = self.windows.popup(&self.tray_items(), None);
+        self.tray_action(choice)
+    }
+    pub(super) fn tray_action(&mut self, choice: Option<usize>) {
+        let active = self.session.is_some();
+        match choice {
             Some(0) => self.open(),
             Some(2) if active => self.cancel_recording(),
             Some(2) if self.view.prefs.setup => self.action(Action::Pause),

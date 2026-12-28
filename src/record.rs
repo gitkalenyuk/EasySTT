@@ -153,6 +153,13 @@ impl Chunks {
     }
 }
 pub fn capture(selected: Option<&str>, control: &Arc<Control>) -> Result<Vec<f32>, String> {
+    #[cfg(unix)]
+    if !crate::portable::microphone_access() {
+        return Err("Microphone access".into());
+    }
+    if control.stop.load(Ordering::Acquire) {
+        return Ok(vec![]);
+    }
     let host = cpal::default_host();
     let dev = match selected {
         Some(name) => host
@@ -161,7 +168,7 @@ pub fn capture(selected: Option<&str>, control: &Arc<Control>) -> Result<Vec<f32
             .and_then(|mut items| items.find(|d| d.name().as_deref() == Ok(name))),
         None => host.default_input_device(),
     }
-    .ok_or_else(|| "WASAPI".to_string())?;
+    .ok_or_else(|| "Audio input".to_string())?;
     if control.stop.load(Ordering::Acquire) {
         return Ok(vec![]);
     }

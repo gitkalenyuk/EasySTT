@@ -112,6 +112,14 @@ impl Shortcut {
         let mut keys = vec![];
         for (mask, label) in [(2, "Ctrl"), (4, "Shift"), (1, "Alt"), (8, "Win")] {
             if self.modifiers & mask != 0 {
+                #[cfg(target_os = "macos")]
+                let label = match mask {
+                    8 => "Cmd",
+                    1 => "Option",
+                    _ => label,
+                };
+                #[cfg(target_os = "linux")]
+                let label = if mask == 8 { "Super" } else { label };
                 keys.push(label.to_owned())
             }
         }

@@ -67,7 +67,21 @@ impl Windows {
 }
 pub mod win {
     use super::*;
+    #[cfg(unix)]
+    pub use easystt::portable::{CANCEL, Entry, HOTKEY, now};
+    #[cfg(windows)]
     pub use easystt::win::{CANCEL, Entry, HOTKEY, load_history, now, save_history};
+    #[cfg(unix)]
+    thread_local! {static ROWS:RefCell<Vec<Entry>>=const{RefCell::new(Vec::new())};}
+    #[cfg(unix)]
+    pub fn load_history(_: &std::path::Path) -> std::io::Result<Vec<Entry>> {
+        Ok(ROWS.with_borrow(Clone::clone))
+    }
+    #[cfg(unix)]
+    pub fn save_history(_: &std::path::Path, entries: &[Entry]) -> std::io::Result<()> {
+        ROWS.with_borrow_mut(|rows| *rows = entries.to_vec());
+        Ok(())
+    }
     thread_local! {
         pub static TYPED:RefCell<String>=const{RefCell::new(String::new())};
         pub static CLIP:RefCell<String>=RefCell::new("original clipboard".into());

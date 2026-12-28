@@ -1,4 +1,3 @@
-#[cfg(windows)]
 fn main() {
     use easystt::{catalog, download};
     let files = catalog::required(&[catalog::TRIO.to_owned()], true, true);
@@ -14,5 +13,3 @@ fn main() {
     .unwrap();
     assert!(ok);
 }
-#[cfg(not(windows))]
-fn main() {}

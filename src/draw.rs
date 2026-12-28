@@ -23,11 +23,31 @@ fn font(face: Face) -> &'static FontArc {
             .unwrap_or_default()
             .join("Fonts");
         ["segoeui.ttf", "seguisb.ttf", "segoeuib.ttf", "consola.ttf"].map(|file| {
+            let (liberation, deja, apple) = match file {
+                "consola.ttf" => (
+                    "LiberationMono-Regular.ttf",
+                    "DejaVuSansMono.ttf",
+                    "Courier New.ttf",
+                ),
+                "seguisb.ttf" | "segoeuib.ttf" => (
+                    "LiberationSans-Bold.ttf",
+                    "DejaVuSans-Bold.ttf",
+                    "Arial Bold.ttf",
+                ),
+                _ => ("LiberationSans-Regular.ttf", "DejaVuSans.ttf", "Arial.ttf"),
+            };
             let paths = [
                 home.join(file),
                 home.join("segoeui.ttf"),
+                format!("/usr/share/fonts/truetype/liberation2/{liberation}").into(),
+                format!("/usr/share/fonts/truetype/liberation/{liberation}").into(),
+                format!("/usr/share/fonts/truetype/dejavu/{deja}").into(),
+                format!("/usr/share/fonts/dejavu-sans-fonts/{deja}").into(),
+                format!("/usr/share/fonts/TTF/{deja}").into(),
+                format!("/System/Library/Fonts/Supplemental/{apple}").into(),
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf".into(),
                 "/System/Library/Fonts/Supplemental/Arial.ttf".into(),
+                "/System/Library/Fonts/SFNS.ttf".into(),
             ];
             paths
                 .iter()

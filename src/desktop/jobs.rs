@@ -302,9 +302,9 @@ impl App {
             Err(Problem::Mic(detail)) => {
                 self.complete(Phase::Error);
                 let label = l.t(
-                    "Перевірте мікрофон і дозвіл Windows",
-                    "Check microphone and Windows privacy settings",
-                    "Проверьте микрофон и разрешения Windows",
+                    "Перевірте мікрофон і дозвіл системи",
+                    "Check the microphone and system permissions",
+                    "Проверьте микрофон и разрешения системы",
                 );
                 self.notice(&format!("{label} · {detail}"), true);
             }

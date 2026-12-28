@@ -1,0 +1,24 @@
+[Desktop Entry]
+Type=Application
+Name=EasySTT
+Comment=Type with your voice using local speech recognition
+Comment[uk]=Диктування з локальним розпізнаванням мовлення
+Comment[ru]=Диктовка с локальным распознаванием речи
+Exec=/usr/bin/easystt
+Icon=io.github.gitkalenyuk.EasySTT
+Terminal=false
+StartupWMClass=Easystt
+Categories=AudioVideo;Audio;Accessibility;
+Actions=Settings;Dictate;
+
+[Desktop Action Settings]
+Name=Settings
+Name[uk]=Налаштування
+Name[ru]=Настройки
+Exec=/usr/bin/easystt --settings
+
+[Desktop Action Dictate]
+Name=Start or stop dictation
+Name[uk]=Почати або завершити диктування
+Name[ru]=Начать или завершить диктовку
+Exec=/usr/bin/easystt --toggle

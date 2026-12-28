@@ -1,6 +1,5 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-#[cfg(windows)]
 mod desktop;
 #[cfg(windows)]
 fn main() {
@@ -17,7 +16,10 @@ fn main() {
         }
     }
 }
-#[cfg(not(windows))]
+#[cfg(unix)]
 fn main() {
-    eprintln!("The EasySTT desktop shell currently supports Windows.")
+    if let Err(error) = desktop::run() {
+        eprintln!("EasySTT · {error}");
+        std::process::exit(1);
+    }
 }

@@ -1,3 +1,4 @@
+#[cfg_attr(all(unix, not(test)), path = "native.rs")]
 #[cfg_attr(test, path = "headless.rs")]
 mod window;
 use easystt::{
@@ -8,7 +9,9 @@ use easystt::{
     speech::{Engine, Failure, Transcript},
     ui::{Action, Page, Row, Status, View},
 };
-#[cfg(not(test))]
+#[cfg(all(unix, not(test)))]
+use easystt::{portable as win, record};
+#[cfg(all(windows, not(test)))]
 use easystt::{record, win};
 use std::sync::{
     Arc, Mutex,
@@ -38,8 +41,20 @@ enum Event {
     Theme,
     Resize(u32, i32, i32),
     Wheel(i16),
+    #[cfg(unix)]
+    Menu(usize),
+    #[cfg(unix)]
+    Quit,
+    #[cfg(unix)]
+    Toggle,
+    #[cfg(unix)]
+    Permission,
 }
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::HWND;
+#[cfg(unix)]
+#[allow(clippy::upper_case_acronyms)]
+type HWND = *mut std::ffi::c_void;
 
 enum Signal {
     Progress(u64, u64, String),
@@ -82,9 +97,17 @@ pub fn run() -> Result<(), String> {
     let Some(windows) = Windows::new()? else {
         return Ok(());
     };
-    #[cfg(not(debug_assertions))]
+    #[cfg(all(unix, not(test)))]
+    if std::env::var_os("EASYSTT_UI_TEST").is_some()
+        && std::env::args_os().any(|a| a == "--check-ui")
+    {
+        return window::check_install(windows);
+    }
+    #[cfg(all(windows, not(debug_assertions)))]
     let root =
         PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA")?).join("EasySTT");
+    #[cfg(all(unix, not(debug_assertions)))]
+    let root = easystt::portable::data_dir()?;
     #[cfg(debug_assertions)]
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/checks/desktop-profile");
     let mut app = App::new(windows, root);
@@ -276,6 +299,8 @@ impl App {
         self.dirty = true;
     }
     fn tray(&mut self, restore: bool) {
+        #[cfg(all(unix, not(test)))]
+        self.windows.menu(&self.tray_items());
         let v = &self.view;
         let l = v.prefs.locale;
         let status = if v.paused {
@@ -402,6 +427,32 @@ impl App {
             Event::Restored => self.tray(true),
             Event::Close => self.close(),
             Event::Tray => self.tray_menu(),
+            #[cfg(unix)]
+            Event::Menu(i) => self.tray_action(Some(i)),
+            #[cfg(unix)]
+            Event::Quit => self.exit = true,
+            #[cfg(unix)]
+            Event::Toggle if self.session.is_some() => self.stop(),
+            #[cfg(unix)]
+            Event::Toggle
+                if self.view.prefs.setup
+                    && !self.view.paused
+                    && self.view.picker.is_none()
+                    && self.view.details.is_none() =>
+            {
+                self.begin(win::foreground() == self.windows.main, false)
+            }
+            #[cfg(unix)]
+            Event::Toggle => (),
+            #[cfg(unix)]
+            Event::Permission => self.notice(
+                self.view.prefs.locale.t(
+                    "Системні клавіші недоступні. Доступний запуск EasySTT --toggle",
+                    "Global shortcut unavailable. You can run EasySTT --toggle.",
+                    "Нет системной комбинации. Доступен запуск EasySTT --toggle",
+                ),
+                true,
+            ),
             Event::Open => self.open(),
             Event::Theme => {
                 self.view.system_dark = win::dark_mode();

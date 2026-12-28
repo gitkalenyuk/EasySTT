@@ -814,9 +814,9 @@ impl Ui<'_> {
                 557.,
                 403.,
                 l.t(
-                    "Аудіо не зберігається. Увімкнену історію тексту захищає Windows.",
-                    "Audio is never saved. Windows protects saved text history.",
-                    "Аудио не сохраняется. Включённую историю текста защищает Windows.",
+                    "Аудіо не зберігається. Історію тексту зашифровано.",
+                    "Audio is never saved. Saved text history is encrypted.",
+                    "Аудио не сохраняется. История текста зашифрована.",
                 ),
                 14.,
                 Regular,
@@ -904,11 +904,7 @@ impl Ui<'_> {
         for (i, (ic, label, desc, on, act)) in [
             (
                 Icon::Power,
-                l.t(
-                    "Запускати з Windows",
-                    "Start with Windows",
-                    "Запускать с Windows",
-                ),
+                l.t("Автозапуск", "Launch at login", "Автозапуск"),
                 l.t(
                     "Під час входу в цей обліковий запис",
                     "At sign-in for this account",
