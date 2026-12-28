@@ -506,6 +506,7 @@ impl App {
             (l.t("Вийти", "Quit", "Выйти"), false),
         ]
     }
+    #[cfg(windows)]
     pub(super) fn tray_menu(&mut self) {
         let choice = self.windows.popup(&self.tray_items(), None);
         self.tray_action(choice)

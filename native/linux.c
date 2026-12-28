@@ -337,8 +337,8 @@ int et_startup(int change){
     g_free(dir);g_free(path);return ok;
 }
 static const SecretSchema history_schema={
-   "io.github.gitkalenyuk.EasySTT.History",SECRET_SCHEMA_NONE,
-   {{"account",SECRET_SCHEMA_ATTRIBUTE_STRING},{NULL,0}}
+   .name="io.github.gitkalenyuk.EasySTT.History",.flags=SECRET_SCHEMA_NONE,
+   .attributes={{"account",SECRET_SCHEMA_ATTRIBUTE_STRING},{NULL,0}}
 };
 int et_history_key(uint8_t *key,int create){
     GError *error=NULL;

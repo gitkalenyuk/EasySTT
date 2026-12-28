@@ -30,8 +30,10 @@ use window::{record, win};
 enum Event {
     Open,
     Close,
+    #[cfg(windows)]
     Tray,
     Tick,
+    #[cfg(windows)]
     Restored,
     Hotkey(i32),
     Key(u32),
@@ -424,8 +426,10 @@ impl App {
     fn event(&mut self, e: Event) {
         match e {
             Event::Tick => self.timer(),
+            #[cfg(windows)]
             Event::Restored => self.tray(true),
             Event::Close => self.close(),
+            #[cfg(windows)]
             Event::Tray => self.tray_menu(),
             #[cfg(unix)]
             Event::Menu(i) => self.tray_action(Some(i)),

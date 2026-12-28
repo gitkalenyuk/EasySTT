@@ -6,6 +6,7 @@ fn main() {
         build
             .include("native")
             .file("native/http.c")
+            .flag("-Wno-unused-parameter")
             .flag_if_supported("-std=gnu11");
         if target == "linux" {
             let config = std::process::Command::new("pkg-config")
@@ -46,6 +47,7 @@ fn main() {
             build.compile("easy_http");
             cc::Build::new()
                 .include("native")
+                .flag("-Wno-unused-parameter")
                 .file("native/macos.m")
                 .flag("-fobjc-arc")
                 .flag("-fblocks")
@@ -62,6 +64,7 @@ fn main() {
                 println!("cargo:rustc-link-lib=framework={name}");
             }
             println!("cargo:rustc-link-lib=curl");
+            println!("cargo:rustc-link-lib=objc");
         }
     }
     println!("cargo:rerun-if-changed=assets/EasySTT.ico");
