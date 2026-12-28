@@ -10,7 +10,9 @@ root=$PWD
 work=$(mktemp -d "$RUNNER_TEMP/easystt.XXXXXX")
 cd "$work"
 export HOME="$work" XDG_RUNTIME_DIR="$work/runtime" XDG_DATA_HOME="$work/data"
-export XDG_CONFIG_HOME="$work/config" GDK_BACKEND=x11 NO_AT_BRIDGE=1 EASYSTT_UI_TEST=1
+export XDG_CONFIG_HOME="$work/config" GDK_BACKEND=x11 EASYSTT_UI_TEST=1
+if [[ $1 == fallback ]]; then export NO_AT_BRIDGE=1; else unset NO_AT_BRIDGE; fi
+echo "Testing $1"
 mkdir -p "$XDG_DATA_HOME/easystt" "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME"
 chmod 700 "$XDG_RUNTIME_DIR"
 cp -R "$root/target/checks/models" "$XDG_DATA_HOME/easystt/models"
@@ -30,6 +32,7 @@ ALSA
 pactl list sources short
 "$root/target/release/EasySTT" >desktop.log 2>&1 &
 app=$!
+sleep 1
 ./fixture-field >field.log 2>&1 &
 field=$!
 trap 'kill "$app" "$field" 2>/dev/null || true; pulseaudio --kill || true' EXIT
@@ -38,6 +41,7 @@ sleep 1
 kill -0 "$app"
 id=$(xdotool search --name '^EasySTT fixture field$' | head -1)
 xdotool windowfocus --sync "$id"
+sleep .5
 test "$(xdotool getwindowfocus)" = "$id"
 xdotool keydown ctrl keydown shift keydown space
 sleep 1
@@ -46,10 +50,12 @@ test -s inputs.txt
 paplay --device=easystt "$root/target/checks/uk.wav"
 sleep .3
 xdotool keyup space keyup shift keyup ctrl
-for i in {1..120}; do
-    if [[ -s fixture-typed.txt ]] && grep -q 'Веселка' fixture-typed.txt; then break; fi
+for i in {1..180}; do
+    if [[ -s fixture-typed.txt ]] && grep -q 'Веселка.*\.$' fixture-typed.txt && [[ $(wc -m <fixture-typed.txt) -gt 85 ]]; then break; fi
     sleep .1
 done
+cat desktop.log
+if [[ $1 == accessible ]]; then grep -q 'AT-SPI insertion: 1' desktop.log; else grep -q 'Using X11 fallback' desktop.log; fi
 test "$(xdotool getwindowfocus)" = "$id"
 test "$(xclip -o -selection clipboard)" = "easystt-original-clipboard-42"
 test ! -f "$XDG_DATA_HOME/easystt/history.dat"

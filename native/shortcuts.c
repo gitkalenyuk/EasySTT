@@ -260,7 +260,8 @@ static int insert_accessible(uint64_t dest,const char* text){
             int offset=atspi_text_get_caret_offset(at,NULL);
             if(offset>=0&&dest==et_destination()&&!et_mods()){
                 GError *err=NULL;
-                gboolean inserted=atspi_editable_text_insert_text(ed,offset,text,(int)g_utf8_strlen(text,-1),&err);
+                // AT-SPI takes a byte length but caret positions are in characters.
+                gboolean inserted=atspi_editable_text_insert_text(ed,offset,text,(int)strlen(text),&err);
                 if(err){g_error_free(err);result=-1;}
                 else if(inserted){
                     if(dest==et_destination())atspi_text_set_caret_offset(at,offset+(int)g_utf8_strlen(text,-1),NULL);
@@ -277,17 +278,23 @@ static int insert_accessible(uint64_t dest,const char* text){
 int et_type(uint64_t dest,const char* text){
     if(!dest||et_destination()!=dest||et_mods())return 0;
     int inserted=insert_accessible(dest,text);
-    if(inserted)return inserted>0;
+    if(inserted){
+        if(g_getenv("EASYSTT_UI_TEST"))g_printerr("AT-SPI insertion: %d\n",inserted);
+        return inserted>0;
+    }
     if(!x11||!typer)return 0;
     // Do not change the active application. Deliver Unicode to the current
     // window in short batches and revalidate the destination between them.
+    if(g_getenv("EASYSTT_UI_TEST"))g_printerr("Using X11 fallback\n");
     const char* at=text;
     while(*at){
         const char* end=at;
-        for(int i=0;i<24&&*end;i++)end=g_utf8_next_char(end);
+        for(int i=0;i<4&&*end;i++)end=g_utf8_next_char(end);
         if(et_destination()!=dest||et_mods())return 0;
         gchar *part=g_strndup(at,end-at);
-        int error=xdo_enter_text_window(typer,CURRENTWINDOW,part,1100);
+        // X11 clients must resolve a temporary Unicode key before libxdo
+        // recycles its keycode. Account for the library's per-edge delays.
+        int error=xdo_enter_text_window(typer,CURRENTWINDOW,part,48000);
         g_free(part);
         if(error)return 0;
         at=end;
@@ -306,7 +313,7 @@ void shortcut_init(void){
         bus=g_bus_get_sync(G_BUS_TYPE_SESSION,NULL,NULL);
         if(bus)portal_watch=g_dbus_connection_signal_subscribe(bus,SERVICE,API,NULL,PATH,NULL,G_DBUS_SIGNAL_FLAGS_NONE,shortcut_event,NULL,NULL);
     }
-    if(!g_getenv("EASYSTT_UI_TEST") && atspi_init()==0){
+    if(!g_getenv("NO_AT_BRIDGE") && atspi_init()==0){
         atspi_set_timeout(400,1000);
         focus_listener=atspi_event_listener_new(focus_changed,NULL,NULL);
         atspi_event_listener_register(focus_listener,"object:state-changed:focused",NULL);
