@@ -45,12 +45,15 @@ mod fixture {
         String::from_utf16_lossy(&buf[..n as usize])
     }
 
+    #[track_caller]
     fn wait_for(mut check: impl FnMut() -> bool) {
         let begin = Instant::now();
         while !check() {
             assert!(
                 begin.elapsed().as_secs() < 15,
-                "Timed out waiting for fixture"
+                "Timed out waiting for fixture. Foreground title {:?}, mods {}",
+                value(win::foreground()),
+                win::modifiers()
             );
             pause();
         }
@@ -81,10 +84,11 @@ mod fixture {
             }
         }
         wait_for(|| win::held(shortcut));
+        println!("Shortcut down, browser={browser}");
         for (i, part) in [FIRST, SECOND].into_iter().enumerate() {
             assert_eq!(dest.type_live(part, shortcut.modifiers), Insertion::Sent);
             if browser {
-                wait_for(|| value(window).starts_with(&format!("{MARK} {}", i + 1)));
+                wait_for(|| value(window).contains(&format!("{MARK} {}", i + 1)));
             }
             sleep(Duration::from_millis(350));
             assert!(win::held(shortcut));
@@ -95,7 +99,7 @@ mod fixture {
         wait_for(|| win::modifiers() == 0);
         assert_eq!(dest.type_live("!", 0), Insertion::Sent);
         if browser {
-            wait_for(|| value(window).starts_with(&format!("{MARK} 3")));
+            wait_for(|| value(window).contains(&format!("{MARK} 3")));
         }
         assert_eq!(unsafe { GetClipboardSequenceNumber() }, clipboard);
         assert_eq!(Destination::now(), Some(dest));
@@ -166,10 +170,12 @@ mod fixture {
             &html,
             format!(
                 r#"<!doctype html><meta charset="utf-8">
-            <title>{MARK} 0</title><textarea autofocus></textarea>
+            <title>Waiting for fixture</title><textarea autofocus></textarea>
             <script>const box = document.querySelector("textarea");
-            box.focus(); box.oninput = () => document.title = "{MARK} " +
-              ["", "{FIRST}", "{FIRST}{SECOND}", "{SENTENCE}"].indexOf(box.value);</script>"#
+            const update=() => document.title = "{MARK} " +
+              ["", "{FIRST}", "{FIRST}{SECOND}", "{SENTENCE}"].indexOf(box.value) +
+              " active=" + (document.activeElement===box) + " text=" + box.value;
+            box.focus(); box.oninput = box.onfocus = box.onblur = update; update();</script>"#
             ),
         )
         .unwrap();
@@ -182,15 +188,16 @@ mod fixture {
                 "--disable-background-networking",
             ])
             .arg(format!(
-                "--app=file:///{}",
+                "file:///{}",
                 html.display().to_string().replace('\\', "/")
             ))
             .spawn()
             .unwrap();
-        wait_for(|| value(win::foreground()).starts_with(&format!("{MARK} 0")));
+        wait_for(|| value(win::foreground()).contains(&format!("{MARK} 0 active=true")));
         sleep(Duration::from_millis(500));
         let window = win::foreground();
-        assert!(value(window).starts_with(&format!("{MARK} 0")));
+        assert!(value(window).contains(&format!("{MARK} 0 active=true")));
+        println!("Local Chrome textarea is focused");
         type_into(window, true);
         unsafe {
             PostMessageW(window, WM_CLOSE, 0, 0);
