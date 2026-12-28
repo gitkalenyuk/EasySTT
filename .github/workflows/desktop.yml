@@ -5,8 +5,13 @@ on:
       platform:
         description: Target platforms (macos-intel builds a universal DMG on an Intel host)
         type: choice
-        options: [all, linux, macos, macos-intel]
+        options: [all, linux, macos, macos-intel, macos-arm]
         default: all
+      macos_image:
+        description: GitHub-hosted macOS image
+        type: choice
+        options: [macos-15, macos-26]
+        default: macos-15
 
 permissions:
   contents: read
@@ -19,12 +24,13 @@ jobs:
       matrix:
         label: >-
           ${{ fromJSON(inputs.platform == 'linux' && '["Linux-x86_64"]' ||
-             inputs.platform == 'macos-intel' && '["macOS-universal"]' ||
+             (inputs.platform == 'macos-intel' || inputs.platform == 'macos-arm') && '["macOS-universal"]' ||
              inputs.platform == 'macos' && '["macOS-universal","macOS-Intel-check"]' ||
              '["Linux-x86_64","macOS-universal","macOS-Intel-check"]') }}
     runs-on: >-
       ${{ matrix.label == 'Linux-x86_64' && 'ubuntu-22.04' ||
-          matrix.label == 'macOS-universal' && inputs.platform != 'macos-intel' && 'macos-15' || 'macos-15-intel' }}
+          format('macos-{0}{1}', inputs.macos_image == 'macos-26' && '26' || '15',
+                 (matrix.label == 'macOS-Intel-check' || inputs.platform == 'macos-intel') && '-intel' || '') }}
     timeout-minutes: 30
     env:
       CARGO_TERM_COLOR: never

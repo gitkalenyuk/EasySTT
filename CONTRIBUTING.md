@@ -25,6 +25,8 @@ Use stable Rust with Cargo and a native C toolchain. The build does not need a G
 
 Run [Build native desktops](.github/workflows/desktop.yml) manually for the desired branch and platform. The workflow has read-only repository access. It returns packages and render checks as short-lived artifacts. It never publishes a release. The Apple Silicon runner builds both slices. A separate Intel Mac builds and tests the Intel target. Linux runs on Ubuntu 22.04. When ARM capacity is limited, `macos-intel` also builds and validates the universal DMG on an Intel Mac.
 
+Use `macos-arm` or `macos-intel` for one universal packaging job on a specific host. The optional `macos_image` field selects a GitHub-hosted macOS 15 or 26 image. Both configurations use the macOS 12 deployment target.
+
 [tools/native-ci.sh](tools/native-ci.sh) checks the real model download and recognizer with a public Ukrainian fixture. Only the ephemeral GitHub-hosted Linux runner runs [the X11 test](tools/ci-x11.sh). A private Xvfb display, D-Bus session, PulseAudio monitor and throwaway profile keep the test separate from the user's desktop. No physical microphone is required.
 
 For manual acceptance, grant microphone permission, select a device and test the shortcut in a plain editor. On macOS check both Accessibility permission states and the menu bar. On Linux check X11, the Wayland shortcut portal or `easystt --toggle`, the tray and the copy-only path. Then test cancellation, focus changes, lock/unlock of the keyring, login startup, and offline restart. Keep real microphone and desktop tests separate from CI.
